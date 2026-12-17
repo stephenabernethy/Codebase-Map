@@ -1,0 +1,6 @@
+# Local cache, rebuilt from map.jsonl. Commit map.jsonl, not this.
+map.db
+map.db-journal
+map.db-wal
+map.db-shm
+map.jsonl.*.tmp

@@ -1,0 +1,551 @@
+<!doctype html>
+<!-- Copyright (C) 2026 Stephen Abernethy
+     SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>projmap</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f2; --panel: #ffffff; --text: #1e1e1c; --muted: #6d6c66; --line: #e2e0da; --soft: #efeee9;
+    --accent: #2f6fde; --warn: #c2410c;
+    --k-requirement: #d97a1f; --k-decision: #8b5cd6; --k-component: #2b86d1; --k-file: #64748b;
+    --k-step: #1f9d63; --k-change: #d0446b; --k-note: #a68a1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #131312; --panel: #1c1c1a; --text: #ecebe6; --muted: #9b9a93; --line: #2f2e2b; --soft: #252522; --accent: #7aa7ff; --warn: #fb923c; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text);
+         display: grid; grid-template-rows: auto 1fr; }
+  code, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
+  button, select, input { font: inherit; color: inherit; }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .brand { font-weight: 650; letter-spacing: -0.01em; }
+  .path { color: var(--muted); max-width: 38ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .tabs { display: flex; gap: 2px; background: var(--soft); padding: 3px; border-radius: 8px; }
+  .tabs button { border: 0; background: none; padding: 5px 12px; border-radius: 6px; cursor: pointer; color: var(--muted); }
+  .tabs button[aria-selected="true"] { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+  #search { flex: 1; min-width: 180px; max-width: 360px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+  #search:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .status { margin-left: auto; color: var(--muted); display: flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--k-step); }
+  .status.off .dot { background: var(--warn); }
+
+  main { display: grid; grid-template-columns: 1fr 360px; min-height: 0; }
+  #view { position: relative; min-width: 0; min-height: 0; overflow: auto; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 16px; }
+
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+  .chip i, .badge i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 1px 8px 1px 6px; border-radius: 99px; background: var(--soft); color: var(--muted); }
+
+  /* graph */
+  #graph { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
+  #graph.panning { cursor: grabbing; }
+  #graph line { stroke: var(--muted); stroke-opacity: .35; stroke-width: 1.2; }
+  #graph line.hot { stroke: var(--accent); stroke-opacity: .9; stroke-width: 1.8; }
+  #graph .node { cursor: pointer; }
+  #graph .node circle { stroke: var(--panel); stroke-width: 2; }
+  #graph .node text { fill: var(--text); font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+  #graph .node.sel circle { stroke: var(--text); stroke-width: 2.5; }
+  #graph .node.hit circle { stroke: var(--accent); stroke-width: 3; }
+  #graph .dim { opacity: .18; }
+  #graph .rel { fill: var(--accent); font-size: 10.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+  .legend { position: absolute; left: 12px; bottom: 10px; background: color-mix(in srgb, var(--panel) 88%, transparent); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+  .hint { position: absolute; right: 12px; top: 10px; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 8px; }
+  .fitbtn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+
+  /* tables */
+  .pad { padding: 16px 20px; }
+  .timeline { max-width: 820px; margin: auto; padding: 24px; }
+  .timeline h2 { margin: 0; font-size: 20px; }
+  .timeline h3 { font-size: 14px; margin: 24px 0 10px; }
+  .event { border-left: 2px solid var(--line); padding: 0 0 14px 18px; margin-left: 5px; position: relative; }
+  .event::before { content: ""; position: absolute; top: 16px; left: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--k-decision); }
+  .event button { text-align: left; width: 100%; cursor: pointer; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+  .event button:hover, .event button[aria-pressed="true"] { border-color: var(--k-decision); }
+  .event strong { display: block; margin: 4px 0; }
+  .event small { display: block; color: var(--k-decision); margin-top: 6px; }
+  .controls { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; color: var(--muted); flex-wrap: wrap; }
+  select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  table { border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); }
+  th, td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+  th { font-weight: 600; background: var(--soft); }
+  tr.click, th.click { cursor: pointer; }
+  tr.click:hover td, th.click:hover { background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
+  .matrix th.col { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; max-height: 220px; font-weight: 500; padding: 9px 5px; }
+  .matrix tbody th { min-width: 240px; font-weight: 500; }
+  .matrix td.cell { text-align: center; font-size: 11.5px; color: var(--accent); min-width: 34px; }
+  .matrix td.cell.none { color: var(--line); }
+  .matrix tr.gap th { color: var(--warn); }
+  .matrix td.count { color: var(--muted); text-align: right; }
+  .list { width: 100%; }
+  .list td.id { white-space: nowrap; }
+  h3.group { margin: 18px 0 6px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .muted { color: var(--muted); }
+  .warn { color: var(--warn); }
+
+  /* detail */
+  aside h2 { font-size: 17px; margin: 8px 0 4px; line-height: 1.3; }
+  aside .summary { margin: 0 0 10px; }
+  aside .body { white-space: pre-wrap; background: var(--soft); border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 13px; }
+  aside h4 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .link { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+  .link:hover { background: var(--soft); }
+  .link .rel { color: var(--accent); font-size: 12px; margin-right: 4px; }
+  .empty { max-width: 520px; margin: 60px auto; text-align: center; color: var(--muted); }
+  .empty code { background: var(--soft); padding: 2px 6px; border-radius: 5px; color: var(--text); }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 40vh; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">projmap</span>
+  <span class="path mono" id="path" title=""></span>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-view="graph" aria-selected="true">Graph</button>
+    <button role="tab" data-view="matrix" aria-selected="false">Matrix</button>
+    <button role="tab" data-view="list" aria-selected="false">List</button>
+    <button role="tab" data-view="timeline" aria-selected="false">Timeline</button>
+  </div>
+  <input id="search" type="search" placeholder="Search the map…  (Esc to clear)" autocomplete="off">
+  <span id="searchNote" class="muted" aria-live="polite"></span>
+  <span class="status" id="status"><span class="dot"></span><span id="statusText">connecting…</span></span>
+</header>
+<main>
+  <section id="view"></section>
+  <aside id="detail"><p class="muted">Click anything to see its details and links.</p></aside>
+</main>
+
+<script>
+const KINDS = ["requirement", "decision", "component", "file", "step", "change", "note"];
+const color = (k) => `var(--k-${k})`;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const $ = (s) => document.querySelector(s);
+const trunc = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+let data = { nodes: [], edges: [] };
+let sig = "";
+let view = localStorage.getItem("projmap.view") || "graph";
+let selected = null;
+let hits = null; // Set of ids from search, or null
+const matrixKinds = JSON.parse(localStorage.getItem("projmap.matrix") || '["requirement","component"]');
+
+// ---------- data ----------
+async function load() {
+  try {
+    const r = await fetch("/api/graph", { cache: "no-store" });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    $("#status").classList.remove("off");
+    $("#statusText").textContent = `live · ${d.nodes.length} nodes, ${d.edges.length} links`;
+    const s = JSON.stringify([d.nodes, d.edges]);
+    if (s === sig) return;
+    sig = s;
+    data = d;
+    $("#path").textContent = d.path;
+    $("#path").title = d.path;
+    render();
+    if (selected && !data.nodes.some((n) => n.id === selected)) select(null); // it was deleted
+    else if (selected) showNode(selected);
+    if ($("#search").value.trim()) runSearch(); // the map changed: hits may have too
+  } catch (e) {
+    $("#status").classList.add("off");
+    $("#statusText").textContent = "viewer server not reachable";
+  }
+}
+
+function linksOf(id) {
+  return data.edges.filter((e) => e.from === id || e.to === id);
+}
+
+// ---------- views ----------
+function render() {
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === view)));
+  if (!data.nodes.length) return renderEmpty();
+  if (view === "graph") renderGraph();
+  else if (view === "matrix") renderMatrix();
+  else if (view === "timeline") renderTimeline();
+  else renderList();
+}
+
+function renderEmpty() {
+  stopSim();
+  $("#view").innerHTML = `<div class="empty">
+    <h2>The map is empty</h2>
+    <p>Add entries from the command line, for example<br><code>projmap add requirement "Users can log in" -s "Email + password"</code></p>
+    <p>or ask Claude Code / Codex to document the project with the projmap tools. This page updates by itself every few seconds.</p></div>`;
+}
+
+function legend() {
+  const used = KINDS.filter((k) => data.nodes.some((n) => n.kind === k));
+  return `<div class="chips">${used.map((k) => `<span class="chip"><i style="background:${color(k)}"></i>${k}</span>`).join("")}</div>`;
+}
+
+// ----- graph (simple force layout, kept between refreshes) -----
+const pos = new Map();
+let raf = 0, alpha = 0, svgState = null;
+const zoom = { k: 1, x: 0, y: 0 };
+
+function stopSim() { cancelAnimationFrame(raf); raf = 0; svgState = null; }
+
+function renderGraph() {
+  const host = $("#view");
+  // place new nodes next to a linked node that already has a position, else near the centre
+  for (const n of data.nodes) {
+    if (pos.has(n.id)) continue;
+    const anchor = linksOf(n.id).map((e) => pos.get(e.from === n.id ? e.to : e.from)).find(Boolean);
+    const cx = anchor ? anchor.x : 0, cy = anchor ? anchor.y : 0;
+    const spread = anchor ? 80 : 300;
+    pos.set(n.id, { x: cx + (Math.random() - 0.5) * spread, y: cy + (Math.random() - 0.5) * spread, vx: 0, vy: 0, fixed: false });
+  }
+  for (const id of [...pos.keys()]) if (!data.nodes.some((n) => n.id === id)) pos.delete(id);
+  known = Math.min(known, pos.size);
+
+  host.innerHTML = `<svg id="graph"><defs><marker id="arrow" viewBox="0 0 10 10" refX="17" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor" opacity=".45"/></marker></defs>
+      <g id="vp"><g id="edges"></g><g id="rels"></g><g id="nodes"></g></g></svg>
+    <div class="legend">${legend()}</div>
+    <div class="hint"><button id="fit" class="fitbtn">Fit</button> drag to move · scroll to zoom · click for details</div>`;
+  $("#fit").onclick = () => { autoFit = true; fitView(); };
+  const svg = $("#graph"), gE = $("#edges"), gN = $("#nodes");
+  svg.style.color = "var(--muted)";
+
+  const lines = data.edges.map((e) => {
+    const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    l.setAttribute("marker-end", "url(#arrow)");
+    gE.appendChild(l);
+    return { e, l };
+  });
+  const nodes = data.nodes.map((n) => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("class", "node");
+    const deg = linksOf(n.id).length;
+    const r = 6 + Math.min(8, deg * 1.3);
+    g.innerHTML = `<circle r="${r}" fill="${color(n.kind)}"></circle><text x="${r + 4}" y="4">${esc(n.id)} · ${esc(trunc(n.title, 30))}</text><title>${esc(n.title)}${n.summary ? " — " + esc(n.summary) : ""}</title>`;
+    g.dataset.id = n.id;
+    gN.appendChild(g);
+    return { n, g };
+  });
+  svgState = { svg, lines, nodes };
+  wireGraph(svg);
+  // Lay out up front (fast, and not slowed down when the tab is in the background),
+  // then draw and fit. Only new nodes need a full layout; existing ones just settle.
+  const fresh = data.nodes.length - known;
+  known = data.nodes.length;
+  if (fresh > 0) {
+    let a = fresh === data.nodes.length ? 1 : 0.4;
+    for (let i = 0; i < 400 && a > 0.005; i++, a *= 0.985) step(a);
+  }
+  applyHighlight();
+  if (autoFit) fitView(); else applyZoom();
+}
+let known = 0; // how many nodes the current layout has seen
+
+// One step of a simple force layout in "world" coordinates around (0,0):
+// nodes push each other apart, links pull like springs, a weak pull keeps it centred.
+function step(a) {
+  const list = data.nodes.map((n) => pos.get(n.id));
+  // Labels are wide, so push harder (and further) as the map grows; Fit zooms it back to the window.
+  const push = 6000 + 250 * list.length, reach = 640000;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    for (let j = i + 1; j < list.length; j++) {
+      const q = list[j];
+      let dx = p.x - q.x, dy = p.y - q.y;
+      const d2 = dx * dx + dy * dy || 0.01;
+      if (d2 > reach) continue;
+      const d = Math.sqrt(d2), f = (push / d2) * a;
+      dx /= d; dy /= d;
+      p.vx += dx * f; p.vy += dy * f; q.vx -= dx * f; q.vy -= dy * f;
+    }
+  }
+  for (const { from, to } of data.edges) {
+    const p = pos.get(from), q = pos.get(to);
+    const dx = q.x - p.x, dy = q.y - p.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const f = ((d - 150) / d) * 0.06 * a;
+    p.vx += dx * f; p.vy += dy * f; q.vx -= dx * f; q.vy -= dy * f;
+  }
+  for (const p of list) {
+    p.vx -= p.x * 0.02 * a;
+    p.vy -= p.y * 0.02 * a;
+    if (p.fixed) { p.vx = p.vy = 0; continue; }
+    p.vx *= 0.5; p.vy *= 0.5;
+    const v = Math.hypot(p.vx, p.vy), max = 30; // cap so two close nodes can't fling each other away
+    if (v > max) { p.vx *= max / v; p.vy *= max / v; }
+    p.x += p.vx; p.y += p.vy;
+  }
+}
+
+// Animation only while you drag a node: the rest of the graph eases around it.
+function tick() {
+  if (!svgState) return;
+  if (alpha > 0.01) { step(alpha); alpha *= 0.95; }
+  draw();
+  raf = alpha > 0.01 ? requestAnimationFrame(tick) : 0;
+}
+
+// Zoom/pan so the whole graph fits the window. Runs once after layout settles,
+// until you pan or zoom yourself; the Fit button runs it again.
+let autoFit = true;
+function fitView() {
+  if (!svgState || !data.nodes.length) return;
+  const host = $("#view");
+  const W = host.clientWidth, H = host.clientHeight;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of data.nodes) {
+    const p = pos.get(n.id);
+    x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x + 200); y1 = Math.max(y1, p.y); // +200: room for labels
+  }
+  const padX = 40, padTop = 30, padBottom = 60;
+  const k = Math.min(2, Math.max(0.2, Math.min((W - 2 * padX) / (x1 - x0 || 1), (H - padTop - padBottom) / (y1 - y0 || 1))));
+  zoom.k = k;
+  zoom.x = (W - (x1 - x0) * k) / 2 - x0 * k;
+  zoom.y = padTop + (H - padTop - padBottom - (y1 - y0) * k) / 2 - y0 * k;
+  applyZoom();
+}
+
+function draw() {
+  for (const { e, l } of svgState.lines) {
+    const a = pos.get(e.from), b = pos.get(e.to);
+    l.setAttribute("x1", a.x); l.setAttribute("y1", a.y); l.setAttribute("x2", b.x); l.setAttribute("y2", b.y);
+  }
+  for (const { n, g } of svgState.nodes) {
+    const p = pos.get(n.id);
+    g.setAttribute("transform", `translate(${p.x},${p.y})`);
+  }
+  // relationship labels only for the selected node's links (keeps the picture readable)
+  const rels = $("#rels");
+  rels.innerHTML = selected
+    ? data.edges.filter((e) => e.from === selected || e.to === selected).map((e) => {
+        const a = pos.get(e.from), b = pos.get(e.to);
+        return `<text class="rel" x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 3}" text-anchor="middle">${esc(e.rel)}</text>`;
+      }).join("")
+    : "";
+}
+
+function applyHighlight() {
+  if (!svgState) return;
+  const near = selected ? new Set([selected, ...linksOf(selected).map((e) => (e.from === selected ? e.to : e.from))]) : null;
+  for (const { n, g } of svgState.nodes) {
+    g.classList.toggle("sel", n.id === selected);
+    g.classList.toggle("hit", !!hits && hits.has(n.id));
+    g.classList.toggle("dim", (near && !near.has(n.id)) || (!!hits && !near && !hits.has(n.id)));
+  }
+  for (const { e, l } of svgState.lines) {
+    const hot = selected && (e.from === selected || e.to === selected);
+    l.classList.toggle("hot", !!hot);
+    l.classList.toggle("dim", (!!selected && !hot) || (!!hits && !selected && !(hits.has(e.from) && hits.has(e.to))));
+  }
+  draw();
+}
+
+function applyZoom() {
+  $("#vp")?.setAttribute("transform", `translate(${zoom.x},${zoom.y}) scale(${zoom.k})`);
+}
+
+function wireGraph(svg) {
+  let drag = null; // {id} for a node, {pan:true,...} for background
+  const pt = (ev) => ({ x: (ev.offsetX - zoom.x) / zoom.k, y: (ev.offsetY - zoom.y) / zoom.k });
+  svg.addEventListener("pointerdown", (ev) => {
+    const g = ev.target.closest(".node");
+    svg.setPointerCapture(ev.pointerId);
+    if (g) {
+      drag = { id: g.dataset.id, moved: false };
+      pos.get(drag.id).fixed = true;
+    } else {
+      drag = { pan: true, sx: ev.clientX, sy: ev.clientY, zx: zoom.x, zy: zoom.y, moved: false };
+      svg.classList.add("panning");
+    }
+  });
+  svg.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    drag.moved = true;
+    if (drag.pan) {
+      autoFit = false;
+      zoom.x = drag.zx + ev.clientX - drag.sx; zoom.y = drag.zy + ev.clientY - drag.sy; applyZoom();
+    } else {
+      const p = pos.get(drag.id), q = pt(ev);
+      p.x = q.x; p.y = q.y;
+      alpha = Math.max(alpha, 0.3);
+      if (!raf) raf = requestAnimationFrame(tick);
+    }
+  });
+  svg.addEventListener("pointerup", (ev) => {
+    svg.classList.remove("panning");
+    if (drag && !drag.pan) {
+      pos.get(drag.id).fixed = false;
+      if (!drag.moved) select(drag.id);
+    } else if (drag && !drag.moved) {
+      select(null);
+    }
+    drag = null;
+  });
+  svg.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    autoFit = false;
+    const f = Math.exp(-ev.deltaY * 0.0015);
+    const k = Math.min(4, Math.max(0.2, zoom.k * f));
+    zoom.x = ev.offsetX - ((ev.offsetX - zoom.x) * k) / zoom.k;
+    zoom.y = ev.offsetY - ((ev.offsetY - zoom.y) * k) / zoom.k;
+    zoom.k = k;
+    applyZoom();
+  }, { passive: false });
+}
+
+// ----- matrix -----
+function renderMatrix() {
+  stopSim();
+  const [rk, ck] = matrixKinds;
+  const rows = data.nodes.filter((n) => n.kind === rk && (!hits || hits.has(n.id)));
+  const cols = data.nodes.filter((n) => n.kind === ck);
+  const opts = (v) => KINDS.map((k) => `<option ${k === v ? "selected" : ""}>${k}</option>`).join("");
+  const rel = (a, b) => data.edges.filter((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a)).map((e) => e.rel);
+  let html = `<div class="pad"><div class="controls">Rows <select id="mr">${opts(rk)}</select> × columns <select id="mc">${opts(ck)}</select>
+    <span>A cell shows how the two are linked. <span class="warn">Orange rows</span> have no link to any column.</span></div>`;
+  if (!rows.length || !cols.length) {
+    html += `<p class="muted">No ${!rows.length ? rk : ck} entries yet.</p></div>`;
+  } else {
+    html += `<table class="matrix"><thead><tr><th></th>${cols.map((c) => `<th class="col click" data-id="${esc(c.id)}" title="${esc(c.summary)}">${esc(c.id)} · ${esc(trunc(c.title, 34))}</th>`).join("")}<th class="muted">links</th></tr></thead><tbody>`;
+    for (const r of rows) {
+      const cells = cols.map((c) => rel(r.id, c.id));
+      const count = cells.filter((x) => x.length).length;
+      html += `<tr class="${count ? "" : "gap"}"><th class="click" data-id="${esc(r.id)}" title="${esc(r.summary)}">${esc(r.id)} · ${esc(trunc(r.title, 48))}</th>`;
+      html += cells.map((x) => (x.length ? `<td class="cell">${esc(x.join(", "))}</td>` : `<td class="cell none">·</td>`)).join("");
+      html += `<td class="count">${count}</td></tr>`;
+    }
+    html += `</tbody></table></div>`;
+  }
+  $("#view").innerHTML = html;
+  const save = () => { matrixKinds[0] = $("#mr").value; matrixKinds[1] = $("#mc").value; localStorage.setItem("projmap.matrix", JSON.stringify(matrixKinds)); renderMatrix(); };
+  $("#mr").onchange = save; $("#mc").onchange = save;
+  $("#view").querySelectorAll("[data-id]").forEach((el) => (el.onclick = () => select(el.dataset.id)));
+}
+
+function renderTimeline() {
+  stopSim();
+  const entries = data.nodes.filter(n => n.kind === "decision" && (!hits || hits.has(n.id)))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id, "en", { numeric: true }));
+  let html = '<div class="timeline"><h2>Decision timeline</h2><div class="muted">Newest first · dates in UTC</div>';
+  if (!entries.length) html += hits ? "<p>No matching decisions.</p>" : "<p>Decisions will appear here when you add them to the map.</p>";
+  let month;
+  for (const n of entries) {
+    const date = new Date(n.created_at);
+    if (month !== n.created_at.slice(0, 7)) {
+      month = n.created_at.slice(0, 7);
+      html += `<h3>${date.toLocaleDateString("en", {month:"long", year:"numeric", timeZone:"UTC"})}</h3>`;
+    }
+    const changes = linksOf(n.id).filter(e => e.rel === "supersedes")
+      .map(e => e.from === n.id ? "Supersedes " + e.to : "Superseded by " + e.from);
+    html += `<div class="event"><button data-id="${esc(n.id)}" aria-pressed="${selected === n.id}">
+      <span class="mono muted">${esc(n.created_at.slice(0, 10))} · ${esc(n.id)}</span>
+      <strong>${esc(n.title)}</strong>${esc(n.summary)}
+      ${changes.length ? "<small>" + esc(changes.join(" · ")) + "</small>" : ""}
+      </button></div>`;
+  }
+  $("#view").innerHTML = html + "</div>";
+  $("#view").querySelectorAll("button[data-id]").forEach(el => el.onclick = () => select(el.dataset.id));
+}
+
+// ----- list -----
+function renderList() {
+  stopSim();
+  const byId = new Map(data.nodes.map((n) => [n.id, n]));
+  const row = (n) => `<tr class="click" data-id="${esc(n.id)}"><td class="id mono">${esc(n.id)}</td><td><b>${esc(n.title)}</b>${n.summary ? `<div class="muted">${esc(n.summary)}</div>` : ""}</td><td class="muted">${linksOf(n.id).length}</td><td class="muted mono">${esc(n.updated_at.replace("T", " ").replace("Z", ""))}</td></tr>`;
+  const head = `<tr><th>id</th><th>title / summary</th><th>links</th><th>updated (UTC)</th></tr>`;
+  let html = `<div class="pad">`;
+  if (hits) {
+    const list = [...hits].map((id) => byId.get(id)).filter(Boolean);
+    html += `<p class="muted">${list.length} search result${list.length === 1 ? "" : "s"}, best match first</p>`;
+    html += list.length ? `<table class="list">${head}${list.map(row).join("")}</table>` : "";
+  } else {
+    for (const k of KINDS) {
+      const list = data.nodes.filter((n) => n.kind === k);
+      if (!list.length) continue;
+      html += `<h3 class="group"><span class="badge"><i style="background:${color(k)}"></i>${k}</span><span class="muted">${list.length}</span></h3>`;
+      html += `<table class="list">${head}${list.map(row).join("")}</table>`;
+    }
+  }
+  $("#view").innerHTML = html + `</div>`;
+  $("#view").querySelectorAll("tr[data-id]").forEach((el) => (el.onclick = () => select(el.dataset.id)));
+}
+
+// ---------- detail ----------
+function select(id) {
+  selected = id;
+  if (view === "timeline") $("#view").querySelectorAll("button[data-id]").forEach(el => el.setAttribute("aria-pressed", String(el.dataset.id === id)));
+  if (view === "graph") applyHighlight();
+  if (id) showNode(id);
+  else $("#detail").innerHTML = `<p class="muted">Click anything to see its details and links.</p>`;
+}
+
+async function showNode(id) {
+  const r = await fetch(`/api/node?id=${encodeURIComponent(id)}`, { cache: "no-store" });
+  const d = await r.json();
+  if (selected !== id) return; // another node was picked meanwhile
+  if (d.error) { $("#detail").innerHTML = `<p class="warn">${esc(d.error)}</p>`; return; }
+  const n = d.node;
+  const out = d.links.filter((l) => l.dir === "out"), inc = d.links.filter((l) => l.dir === "in");
+  const linkBtn = (l) => `<button class="link" data-id="${esc(l.node.id)}"><span class="rel">${l.dir === "out" ? "→" : "←"} ${esc(l.rel)}</span>
+      <span class="mono">${esc(l.node.id)}</span> ${esc(l.node.title)}</button>`;
+  $("#detail").innerHTML = `
+    <span class="badge"><i style="background:${color(n.kind)}"></i>${esc(n.kind)}</span> <span class="mono muted">${esc(n.id)}</span>
+    <h2>${esc(n.title)}</h2>
+    ${n.summary ? `<p class="summary">${esc(n.summary)}</p>` : `<p class="summary muted">(no summary)</p>`}
+    ${n.body ? `<div class="body">${esc(n.body)}</div>` : ""}
+    ${n.tags ? `<div class="chips">${n.tags.split(" ").map((t) => `<span class="badge">#${esc(t)}</span>`).join("")}</div>` : ""}
+    <p class="muted" style="font-size:12px">created ${esc(n.created_at)} · updated ${esc(n.updated_at)}</p>
+    <h4>Links out (${out.length})</h4>${out.map(linkBtn).join("") || `<p class="muted">none</p>`}
+    <h4>Links in (${inc.length})</h4>${inc.map(linkBtn).join("") || `<p class="muted">none</p>`}`;
+  $("#detail").querySelectorAll(".link").forEach((b) => (b.onclick = () => select(b.dataset.id)));
+}
+
+// ---------- wiring ----------
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
+  view = b.dataset.view;
+  localStorage.setItem("projmap.view", view);
+  render();
+  if ($("#search").value.trim()) runSearch();
+}));
+
+let searchTimer = 0;
+let searchSeq = 0;
+async function runSearch() {
+  const seq = ++searchSeq;
+  const q = $("#search").value.trim();
+  let next = null;
+  if (q) {
+    try {
+      const filter = view === "timeline" ? "&kind=decision" : "";
+      const r = await fetch(`/api/search?q=${encodeURIComponent(q)}${filter}`, { cache: "no-store" });
+      const list = await r.json();
+      next = new Set(Array.isArray(list) ? list.map((n) => n.id) : []);
+    } catch {
+      return; // server gone: the status dot already says so
+    }
+  }
+  if (seq !== searchSeq) return; // a newer search started while this one was out
+  hits = next;
+  $("#searchNote").textContent = !q ? "" : !data.nodes.length ? "map is empty" : hits.size ? `${hits.size} match${hits.size === 1 ? "" : "es"}` : "no matches";
+  if (view === "graph" && data.nodes.length) applyHighlight(); else render();
+}
+$("#search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 180);
+});
+$("#search").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") { $("#search").value = ""; $("#search").dispatchEvent(new Event("input")); }
+});
+addEventListener("resize", () => { if (view === "graph" && autoFit) fitView(); });
+
+load();
+setInterval(load, 3000);
+</script>
+</body>
+</html>

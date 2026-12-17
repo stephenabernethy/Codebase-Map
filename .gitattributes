@@ -1,0 +1,8 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# projmap: merge the map entry by entry when two PCs changed it
+.projmap/map.jsonl merge=projmap text eol=lf
+
+# Windows batch files need CRLF
+*.cmd text eol=crlf

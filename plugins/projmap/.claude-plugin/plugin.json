@@ -1,0 +1,10 @@
+{
+  "name": "projmap",
+  "version": "0.3.1",
+  "description": "Map code, decisions, requirements and tests using the local projmap CLI. Install projmap from GitHub Releases first.",
+  "author": {
+    "name": "Codebase-Map contributors"
+  },
+  "homepage": "https://github.com/stephenabernethy/Codebase-Map",
+  "license": "AGPL-3.0-only"
+}

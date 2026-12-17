@@ -1,0 +1,39 @@
+{
+  "name": "projmap",
+  "version": "0.3.1",
+  "description": "Local documentation map (knowledge graph) for software projects, queryable by AI through MCP.",
+  "type": "module",
+  "bin": {
+    "projmap": "dist/cli.js"
+  },
+  "files": [
+    "dist/*.js",
+    "src/*.ts",
+    "tsconfig.json",
+    "ui/index.html",
+    "plugins/projmap/skills/projmap/SKILL.md",
+    "INSTALL.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "check": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "dev": "node src/cli.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "author": "Stephen Abernethy",
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@vscode/tree-sitter-wasm": "0.3.1",
+    "sqlite-vec": "0.1.9",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,18 @@
+node_modules/
+dist/
+*.tgz
+*.db-journal
+projmap-codex-install.zip
+
+# Local configuration, credentials and backups
+.env
+.env.*
+!.env.example
+.npmrc
+.claude/settings.local.json
+*.projmap-backup
+*.pem
+*.key
+*.p12
+*.pfx
+*.log

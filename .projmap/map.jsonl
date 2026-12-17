@@ -1,0 +1,424 @@
+{"projmap":1,"about":"Project map for projmap. One entry per line. Merged by the projmap git merge driver."}
+{"next":{"file":17}}
+{"node":{"id":"req-1","kind":"requirement","title":"Everything runs locally","summary":"Map, server and viewer run on the user's machine; no third-party sites or APIs","body":"User requirement from the start: no going out to a stranger's website or API. The AI apps themselves still talk to their own provider; projmap adds no network calls.","tags":"privacy core","created_at":"2026-11-30T08:49:11.260Z","updated_at":"2026-11-30T08:49:11.260Z"}}
+{"node":{"id":"req-2","kind":"requirement","title":"AI gets project info cheaply","summary":"AI finds what it needs via one-line summaries, then drills down, instead of reading the whole codebase","body":"","tags":"tokens core","created_at":"2026-11-30T08:49:12.454Z","updated_at":"2026-11-30T08:49:12.454Z"}}
+{"node":{"id":"req-3","kind":"requirement","title":"Works with Claude Code and Codex","summary":"Both apps can read and update the map without approval prompts","body":"Codex is the user's work tool; Claude Code is used at home.","tags":"integration","created_at":"2026-11-30T08:49:13.654Z","updated_at":"2026-11-30T08:49:13.654Z"}}
+{"node":{"id":"req-4","kind":"requirement","title":"Sync a project's map between PCs","summary":"Same project edited on home and work PC keeps one map, via git","body":"","tags":"sync git","created_at":"2026-11-30T08:49:14.700Z","updated_at":"2026-11-30T08:49:14.700Z"}}
+{"node":{"id":"req-5","kind":"requirement","title":"Visual view of the map","summary":"A way to look at the data to check it's working: graph, matrix, list","body":"","tags":"ui","created_at":"2026-11-30T08:49:15.700Z","updated_at":"2026-11-30T08:49:15.700Z"}}
+{"node":{"id":"req-6","kind":"requirement","title":"Easy setup on any PC","summary":"Install, connect to both apps and verify in a few commands","body":"","tags":"setup","created_at":"2026-11-30T08:49:16.660Z","updated_at":"2026-11-30T08:49:16.660Z"}}
+{"node":{"id":"req-7","kind":"requirement","title":"AI uses the map by default and builds it on command","summary":"In any mapped project the AI checks the map first; /projmap builds a missing map or updates an existing one","body":"","tags":"integration core","created_at":"2026-11-30T08:58:19.464Z","updated_at":"2026-11-30T08:58:19.464Z"}}
+{"node":{"id":"dec-1","kind":"decision","title":"TypeScript on Node.js","summary":"One language for CLI, MCP server and viewer; MCP's reference SDK is TypeScript","body":"Started in .NET (it was installed) but the user asked for the best fit, not what was installed. Chose TypeScript: official MCP SDK lands features first, same language for the web UI, npm distribution. Python was runner-up (better ML ecosystem, but Ollama makes that language-agnostic). Node 24+ required for built-in node:sqlite and running .ts directly in dev.","tags":"","created_at":"2026-11-30T08:49:20.688Z","updated_at":"2026-11-30T08:49:20.688Z"}}
+{"node":{"id":"dec-2","kind":"decision","title":"SQLite via built-in node:sqlite with FTS5","summary":"One local file, ranked full-text search, no native package to compile","body":"Node's bundled SQLite includes FTS5. Avoids better-sqlite3 native builds on Windows. Search weights: title 10, summary 5, body 1, tags 3. Each word becomes a quoted prefix term, OR-ed, so user text can't break the query.","tags":"","created_at":"2026-11-30T08:49:22.891Z","updated_at":"2026-11-30T08:49:22.891Z"}}
+{"node":{"id":"dec-3","kind":"decision","title":"Plain-text tool output, not JSON","summary":"One line per node: id [kind] title — summary; costs far fewer tokens","body":"","tags":"","created_at":"2026-11-30T08:49:24.041Z","updated_at":"2026-11-30T08:49:24.041Z"}}
+{"node":{"id":"dec-4","kind":"decision","title":"Register once per user, find the map per call","summary":"One MCP registration serves every project; map found via PROJMAP_DB, MCP roots, then working folder","body":"Codex only supports global MCP registration. Claude Code's project .mcp.json stayed 'pending approval' even with enabledMcpjsonServers in settings.local.json, so both apps use user scope (claude mcp add --scope user; ~/.codex/config.toml). The server resolves the map on every tool call and caches open maps by path.","tags":"","created_at":"2026-11-30T08:49:26.341Z","updated_at":"2026-11-30T08:49:26.341Z"}}
+{"node":{"id":"dec-5","kind":"decision","title":"Pre-approve projmap tools in both apps","summary":"Claude: mcp__projmap in permissions.allow; Codex: default_tools_approval_mode = 'approve'","body":"Without it Codex refuses map writes in exec mode and prompts every time in the app, which defeats logging every change. Safe because projmap tools only touch the map, never code or shell.","tags":"","created_at":"2026-11-30T08:49:28.195Z","updated_at":"2026-11-30T08:49:28.195Z"}}
+{"node":{"id":"dec-6","kind":"decision","title":"map.jsonl is the git copy, map.db is a cache","summary":"Sorted one-entry-per-line text in git; database rebuilt when the file's hash changes","body":"A binary SQLite file can't be diffed or merged. Every write re-exports map.jsonl; every read first does one stat() and, if the file changed (git pull), compares a content hash stored in the db meta table and re-imports. Lines sorted by kind then numeric id so edits on different PCs land on different lines. Committed with eol=lf.","tags":"","created_at":"2026-11-30T08:49:30.792Z","updated_at":"2026-11-30T08:49:30.792Z"}}
+{"node":{"id":"dec-7","kind":"decision","title":"Custom git merge driver for the map","summary":"Merges entry by entry: id clash renumbers theirs, same entry combined, newer edit wins","body":"Sequential ids (dec-4) collide when two PCs add entries offline. Rules: both added same id, different thing -> theirs gets next id and links follow; same kind+title -> combined; both edited -> newer updated_at wins (ms precision); deleted vs untouched -> deleted; deleted vs edited -> kept. Registered globally by `projmap setup git`, enabled per repo by the .gitattributes line. Files left with conflict markers are repaired on open with the same rules.","tags":"","created_at":"2026-11-30T08:49:33.740Z","updated_at":"2026-11-30T08:49:33.740Z"}}
+{"node":{"id":"dec-8","kind":"decision","title":"Viewer: no dependencies, localhost only, read-only","summary":"node:http plus one HTML file; binds 127.0.0.1, rejects other Host headers, GET only","body":"Host check blocks DNS-rebinding. Layout computed up front (400 force steps) then auto-fit, because requestAnimationFrame is throttled in background tabs. Polls /api/graph every 3s.","tags":"","created_at":"2026-11-30T08:49:35.691Z","updated_at":"2026-11-30T08:49:35.691Z"}}
+{"node":{"id":"dec-9","kind":"decision","title":"Default use via MCP server instructions; one shared skill","summary":"Server tells the AI on connect if a map exists; the same SKILL.md gives /projmap in Claude and Codex","body":"Both Claude Code and Codex show MCP server instructions to the model, so this works in every project without editing CLAUDE.md/AGENTS.md or adding hooks. Instructions are computed when the app starts the server (cwd = project). Both apps read the same SKILL.md format (~/.claude/skills, ~/.codex/skills), so one file is installed to both by `projmap setup`. map_init exists as a tool (not just a CLI command) because Codex's sandbox can block shell writes, while the MCP server runs outside it.","tags":"","created_at":"2026-11-30T08:58:24.181Z","updated_at":"2026-11-30T08:58:24.181Z"}}
+{"node":{"id":"dec-10","kind":"decision","title":"Find a change's commit from git history, not a stored field","summary":"commitOf = first commit whose map.jsonl added the node's line; no schema change","body":"A change node is usually recorded before the commit exists, so storing HEAD would point at the wrong commit. Projects commit map.jsonl together with the code, so the commit that first added the node's line (git log -S) is the code change. Works for old change nodes too, needs no schema or merge changes. Cost: one git call per map_get on a change.","tags":"","created_at":"2026-12-13T07:24:45.213Z","updated_at":"2026-12-13T07:24:45.213Z"}}
+{"node":{"id":"dec-11","kind":"decision","title":"Viewer stays read-only","summary":"No editing from projmap ui; people could break the map without knowing its rules","body":"Asked for by the user (2026-12-13). Edits go through the AI or the CLI, which check kinds, titles and links.","tags":"","created_at":"2026-12-13T07:24:45.329Z","updated_at":"2026-12-13T07:24:45.329Z"}}
+{"node":{"id":"dec-12","kind":"decision","title":"Uncommitted edits count as reviewed once the entry is newer than the file","summary":"Treat pending changes as reviewed once the file entry was updated after its last modification.","body":"Why: git commit dates miss staged/unstaged work, but flagging every dirty file forever would loop (the AI updates the entry, the file is still dirty). Comparing the file's mtime with the entry's updated_at clears the flag after review and re-raises it on the next edit, with no schema change. Limit: a tool that rewrites mtime without changing content re-flags the file once.","tags":"","created_at":"2026-12-14T22:39:13.572Z","updated_at":"2026-12-17T02:38:38.032Z"}}
+{"node":{"id":"dec-13","kind":"decision","title":"Field-level 3-way merge; divergent edits kept in a body conflict block","summary":"Merge compares each field with the base; both sides changed one field: newer wins, other version appended to body under a marker","body":"Why: whole-node newest-wins dropped a summary edit when the other PC later edited the body. Fields (title, summary, body, tags) merge independently; tags are unioned. When both changed the same field (or there is no base, e.g. conflict markers without diff3, or duplicate lines in one file), the newer value wins (tie: ours) and the other is kept in a \"--- projmap merge conflict:\" block in the body, so nothing is lost and it shows in map_get and map_gaps. No schema change for conflicts; resolving = editing the body. Rename, deletion, link remapping and same-title combining unchanged.","tags":"","created_at":"2026-12-14T22:44:43.472Z","updated_at":"2026-12-14T22:44:43.472Z"}}
+{"node":{"id":"dec-14","kind":"decision","title":"Nodes get a uid; deleted ids are never reused","summary":"New nodes carry a random uid used by commitOf; map.jsonl keeps a per-prefix \"next\" high-water line raised on delete","body":"Why: ids were allocated from the largest surviving number, so deleting chg-1 and adding a change reused chg-1, and commitOf (first commit adding that id) returned the old record's commit. Now: delete records the highest deleted number per prefix in a {\"next\":{...}} line (merged by max; survives cache rebuild and clone), allocation uses max(surviving, next)+1, and merge renumbering starts above it. commitOf pickaxes the uid, which survives merge renumbering. Legacy nodes have no uid (not backfilled, to avoid two PCs inventing different uids): fall back to the id, marked \"uncertain\" when history shows it removed and re-added. Older projmap versions ignore the next line and drop uids when they save; the map stays readable. SQLite schema 3 adds nodes.uid; older caches are migrated and rebuilt from map.jsonl.","tags":"","created_at":"2026-12-14T22:44:47.958Z","updated_at":"2026-12-14T22:44:47.958Z"}}
+{"node":{"id":"dec-15","kind":"decision","title":"Write map.jsonl atomically before committing the cache","summary":"transaction writes map.jsonl (temp file + rename) inside the SQLite transaction, then commits; refuses if the file changed underneath","body":"Why: committing SQLite first and saving after left a phantom node in the cache when the save failed, and the rollback attempt replaced the real error with \"no transaction is active\". Now the text (authoritative) is written first; any failure rolls back the cache and rethrows the original error. Temp sibling + rename means no partial file. Before writing, the file's hash must match the one last loaded (meta text_hash), otherwise another writer or a git pull changed it: refuse, the next call reloads and can retry. Two stores on one map share map.db, so their interleaved writes already see each other.","tags":"","created_at":"2026-12-14T22:44:51.511Z","updated_at":"2026-12-14T22:44:51.511Z"}}
+{"node":{"id":"dec-16","kind":"decision","title":"Several open projects: reads use the first map, writes need map_use","summary":"MCP resolves maps from all client roots (cwd only if no roots); with more than one, changes are refused until map_use picks one","body":"Why: with several roots the first discovered map was used for writes while map_init targeted the first folder, so changes could land in the wrong project. Now: --db / PROJMAP_DB still win; roots replace cwd (cwd only when the client reports no roots); nested folders sharing one map count once; the map_use choice (or the map map_init just created) is per session and dropped when that project leaves the roots; map_init needs project when several folders are open; map_overview prints the project and any others open.","tags":"","created_at":"2026-12-14T22:49:18.530Z","updated_at":"2026-12-17T02:38:37.780Z"}}
+{"node":{"id":"dec-17","kind":"decision","title":"Share project instructions in AGENTS.md","summary":"CLI and MCP initialization migrate root CLAUDE.md and retain a single managed block in AGENTS.md.","body":"A shared file avoids duplicate project instructions drifting apart. Preserve custom text outside the managed markers, verify the merged result before removing the source, and leave nested instructions in their original scope. CLI --no-agents skips migration.","tags":"","created_at":"2026-12-16T20:18:07.537Z","updated_at":"2026-12-16T20:18:07.537Z","uid":"f6d2b4846c3a"}}
+{"node":{"id":"dec-18","kind":"decision","title":"Keep nested instructions in their own folders","summary":"Migrate CLAUDE.md recursively into sibling AGENTS.md files while adding the shared map block only at the project root.","body":"Folder-specific rules should stay local. Skip linked directories, nested Git repositories, .git, .projmap, node_modules and .venv to avoid changing external or generated content.","tags":"","created_at":"2026-12-16T20:21:02.974Z","updated_at":"2026-12-16T20:21:02.974Z","uid":"7377b3fdd50c"}}
+{"node":{"id":"dec-19","kind":"decision","title":"Require a project database layout for explicit MCP initialization","summary":"Use .projmap/map.db when deriving a project root for map_init.","body":"A custom database filename gives no reliable project boundary. Inferring a parent folder could migrate instructions outside the intended project. Other MCP operations can still use a custom path.","tags":"","created_at":"2026-12-16T20:27:31.060Z","updated_at":"2026-12-16T20:27:31.060Z","uid":"226456963bf4"}}
+{"node":{"id":"dec-20","kind":"decision","title":"Make hooks and model calls opt-in","summary":"Hook installation is project-specific and semantic search requires an explicit request.","body":"Avoid changing user-level hooks or sending map text to a model during normal setup and keyword queries. Restrict embedding requests to a fixed loopback endpoint and keep vectors in the rebuildable cache.","tags":"","created_at":"2026-12-16T20:41:08.412Z","updated_at":"2026-12-16T20:41:08.412Z","uid":"ca3390e01172"}}
+{"node":{"id":"dec-21","kind":"decision","title":"Identify captured commits directly","summary":"Use the source hash for post-commit changes and preserve UID-based lookup for manual changes.","body":"A post-commit hook cannot write its new map entry into the same commit. The next commit containing the entry would identify the wrong change. Map-only commits are skipped to avoid generating an endless series of changes.","tags":"","created_at":"2026-12-16T20:41:08.432Z","updated_at":"2026-12-16T20:41:08.432Z","uid":"6f8fdf0b7d3a"}}
+{"node":{"id":"dec-22","kind":"decision","title":"Pair GitHub release packages with shared marketplace plugins","summary":"Distribute the built CLI separately and share the skill and server command across Codex and Claude Code.","body":"A prebuilt package avoids a manual source checkout and TypeScript build. Both plugins use the installed CLI, keeping dependency installation explicit and avoiding a second copy of the server.","tags":"","created_at":"2026-12-17T02:28:26.691Z","updated_at":"2026-12-17T02:28:26.691Z","uid":"fc21c19f5d04"}}
+{"node":{"id":"dec-23","kind":"decision","title":"License Codebase-Map under AGPL-3.0-only starting at v0.3.1","summary":"Include the full licence, copyright notices and corresponding source in release distributions.","body":"Require source sharing when covered modifications are distributed or made available for remote network interaction. Keep prior release metadata and third-party licences intact.","tags":"","created_at":"2026-12-17T02:38:38.281Z","updated_at":"2026-12-17T02:38:38.281Z","uid":"aa00adbf5a67"}}
+{"node":{"id":"comp-1","kind":"component","title":"MapStore","summary":"The graph database: nodes, links, search with kind/tag filters, neighbors; keeps map.db and map.jsonl in step","body":"All writes go through transaction(): one DB transaction, then one map.jsonl save. refresh() reloads from map.jsonl when it changed. Ids are per-kind sequential (req-1, dec-3). Title unique per kind (case-insensitive).","tags":"","created_at":"2026-11-30T08:49:39.462Z","updated_at":"2026-12-17T02:38:37.704Z"}}
+{"node":{"id":"comp-2","kind":"component","title":"Sync and merge","summary":"map.jsonl format, 3-way merge rules, git merge driver, conflict-marker repair","body":"","tags":"","created_at":"2026-11-30T08:49:40.911Z","updated_at":"2026-12-17T02:38:37.742Z"}}
+{"node":{"id":"comp-3","kind":"component","title":"MCP server","summary":"13 MCP tools for map operations including explicit semantic search and project selection.","body":"Tools: map_overview, map_search, map_get, map_neighbors, map_list, map_gaps, map_init, map_add (with inline links, atomic), map_update, map_link, map_unlink, map_use, map_delete. Instructions are computed at startup from the working folder. Errors returned as isError text, never thrown. Logs only to stderr (stdout is the protocol).","tags":"","created_at":"2026-11-30T08:49:43.314Z","updated_at":"2026-12-17T02:38:37.816Z"}}
+{"node":{"id":"comp-4","kind":"component","title":"CLI","summary":"CLI for project creation, indexing, capture, hooks, editing, search, sync, diagnostics, viewer and MCP.","body":"","tags":"","created_at":"2026-11-30T08:49:44.566Z","updated_at":"2026-12-17T02:38:37.855Z"}}
+{"node":{"id":"comp-5","kind":"component","title":"Output formatter","summary":"Compact text for nodes, links, neighbors and overview, plus the Markdown export; shared by CLI and MCP","body":"","tags":"","created_at":"2026-11-30T08:49:45.864Z","updated_at":"2026-12-17T02:38:37.889Z"}}
+{"node":{"id":"comp-6","kind":"component","title":"Setup","summary":"GitHub release packages, optional marketplaces, direct Claude and Codex setup, Git and AGENTS.md migration.","body":"Claude: runs `claude mcp add --scope user` and edits ~/.claude/settings.json. Codex: replaces only its own [mcp_servers.projmap] table in ~/.codex/config.toml after a backup. git: global merge.projmap.driver. Instruction blocks live between <!-- projmap:start/end --> markers so re-running refreshes them.","tags":"","created_at":"2026-11-30T08:49:48.665Z","updated_at":"2026-12-17T02:38:37.925Z"}}
+{"node":{"id":"comp-7","kind":"component","title":"Doctor","summary":"Checks a PC's setup (Node, Claude, Codex, git driver, map) and prints the fix for each problem","body":"","tags":"","created_at":"2026-11-30T08:49:49.965Z","updated_at":"2026-12-17T02:38:37.961Z"}}
+{"node":{"id":"comp-8","kind":"component","title":"Viewer","summary":"Loopback read-only graph, matrix, list and decision timeline with search and live refresh.","body":"","tags":"","created_at":"2026-11-30T08:49:51.164Z","updated_at":"2026-12-17T02:38:37.997Z"}}
+{"node":{"id":"comp-9","kind":"component","title":"Gap finder","summary":"Git coverage, missing files, pending edits, stale links, implementation gaps and commit lookup for captured and manual changes.","body":"Changed = last commit touching the file is newer than the file node's updated_at. Only committed changes count. Source files = known code extensions, skipping node_modules/dist/build/.projmap etc.","tags":"","created_at":"2026-11-30T08:58:26.271Z","updated_at":"2026-12-17T02:38:38.068Z"}}
+{"node":{"id":"comp-10","kind":"component","title":"projmap skill","summary":"One skill shared by CLI setup and both marketplace plugins. Builds and updates maps with read-only status.","body":"Modes: update (default), rebuild, status. Build order: requirements, decisions, components, files, steps, so links can point at existing ids. Never invent; unclear things become notes.","tags":"","created_at":"2026-11-30T08:58:28.425Z","updated_at":"2026-12-17T02:38:38.105Z"}}
+{"node":{"id":"comp-11","kind":"component","title":"Project creation and change capture","summary":"Seed four linked entries, install project hooks, link Git commits to files and remind Claude to record changes.","body":"","tags":"","created_at":"2026-12-16T20:41:08.156Z","updated_at":"2026-12-17T02:38:38.141Z","uid":"bb9d825c466b"}}
+{"node":{"id":"comp-12","kind":"component","title":"Source indexing","summary":"Opt-in Tree-sitter indexing groups tracked source files into modules and preserves existing links and handwritten summaries.","body":"","tags":"","created_at":"2026-12-16T20:41:08.230Z","updated_at":"2026-12-17T02:38:38.176Z","uid":"0fc086706888"}}
+{"node":{"id":"comp-13","kind":"component","title":"Semantic search","summary":"CLI and MCP can request local Ollama embeddings and rank filtered map entries by cosine distance using sqlite-vec.","body":"","tags":"","created_at":"2026-12-16T20:41:08.291Z","updated_at":"2026-12-17T02:38:38.211Z","uid":"21e0eb7b3f2a"}}
+{"node":{"id":"file-1","kind":"file","title":"src/store.ts","summary":"SQLite MapStore and cache initialization, tiered search, graph with creation and update timestamps, neighbors and atomic writes.","body":"","tags":"","created_at":"2026-11-30T08:49:53.783Z","updated_at":"2026-12-17T02:38:36.684Z"}}
+{"node":{"id":"file-2","kind":"file","title":"src/kinds.ts","summary":"Node kinds and id prefixes (own file to avoid a store/sync import cycle)","body":"","tags":"","created_at":"2026-11-30T08:49:54.885Z","updated_at":"2026-12-17T02:38:36.744Z"}}
+{"node":{"id":"file-3","kind":"file","title":"src/sync.ts","summary":"serialize/parse map.jsonl (uid, next line), mergeFields + mergeMaps (field-level 3-way), mergeFiles (git driver), conflict splitting","body":"","tags":"","created_at":"2026-11-30T08:49:56.084Z","updated_at":"2026-12-17T02:38:36.779Z"}}
+{"node":{"id":"file-4","kind":"file","title":"src/mcp.ts","summary":"MCP tools with per-project selection, explicit initialization safeguards and optional semantic map_search.","body":"","tags":"","created_at":"2026-11-30T08:49:57.185Z","updated_at":"2026-12-17T02:38:36.815Z"}}
+{"node":{"id":"file-5","kind":"file","title":"src/cli.ts","summary":"CLI dispatch for guided setup, hooks, capture, indexing, keyword and semantic search, map editing, sync and viewer.","body":"","tags":"","created_at":"2026-11-30T08:49:58.336Z","updated_at":"2026-12-17T02:38:36.852Z"}}
+{"node":{"id":"file-6","kind":"file","title":"src/format.ts","summary":"ref/refs/full/neighbors/overview text formatters, plus markdown() for projmap export","body":"","tags":"","created_at":"2026-11-30T08:49:59.385Z","updated_at":"2026-12-17T02:38:36.887Z"}}
+{"node":{"id":"file-7","kind":"file","title":"src/setup.ts","summary":"Installs the shared plugin skill for direct setups, connects Git and assistants and migrates instruction files.","body":"","tags":"","created_at":"2026-11-30T08:50:00.488Z","updated_at":"2026-12-17T02:38:36.924Z"}}
+{"node":{"id":"file-8","kind":"file","title":"src/doctor.ts","summary":"doctor(): checks Node, both apps (server, approval, skill), git driver, project map; prints OK / XX with fixes","body":"","tags":"","created_at":"2026-11-30T08:50:01.686Z","updated_at":"2026-12-17T02:38:36.960Z"}}
+{"node":{"id":"file-9","kind":"file","title":"src/ui.ts","summary":"Loopback viewer HTTP server with graph, node and search endpoints and request error handling.","body":"","tags":"","created_at":"2026-11-30T08:50:02.737Z","updated_at":"2026-12-17T02:38:36.996Z"}}
+{"node":{"id":"file-10","kind":"file","title":"ui/index.html","summary":"Live read-only graph, matrix, list and decision timeline with search, supersession links and selected node details.","body":"","tags":"","created_at":"2026-11-30T08:50:03.838Z","updated_at":"2026-12-17T02:38:37.046Z"}}
+{"node":{"id":"file-11","kind":"file","title":"test/store.test.ts","summary":"Tests for storage, tiered search, Markdown, MCP, viewer filtering and timestamps, and Codex configuration.","body":"","tags":"","created_at":"2026-11-30T08:50:05.337Z","updated_at":"2026-12-17T02:38:37.085Z"}}
+{"node":{"id":"file-12","kind":"file","title":"test/sync.test.ts","summary":"Tests: field-level merge both directions and ties, conflict blocks, id reuse/uid history, failed saves, two stores, real two-clone git merge","body":"","tags":"","created_at":"2026-11-30T08:50:06.437Z","updated_at":"2026-12-17T02:38:37.124Z"}}
+{"node":{"id":"file-13","kind":"file","title":"src/gaps.ts","summary":"Gap checks and commit lookup by captured Git hash or historical node identity.","body":"","tags":"","created_at":"2026-11-30T08:58:30.720Z","updated_at":"2026-12-17T02:38:37.163Z"}}
+{"node":{"id":"file-14","kind":"file","title":"plugins/projmap/skills/projmap/SKILL.md","summary":"Shared skill for Codex and Claude Code marketplaces and direct installations. Handles updates and read-only status.","body":"","tags":"","created_at":"2026-11-30T08:58:31.921Z","updated_at":"2026-12-17T02:38:37.202Z"}}
+{"node":{"id":"file-15","kind":"file","title":"test/mcp.test.ts","summary":"Tests MCP and CLI version consistency, map selection, safe initialization, migration, Windows line endings, gaps and skills.","body":"","tags":"","created_at":"2026-11-30T08:58:33.268Z","updated_at":"2026-12-17T02:38:37.237Z"}}
+{"node":{"id":"file-16","kind":"file","title":"install-codex.cmd","summary":"Windows Codex release installer for the packaged CLI, direct app setup, optional Git configuration and diagnostics.","body":"Ship with the matching projmap version tarball and installer/README.md in projmap-codex-install.zip. Uses npm prefix -g for CLI discovery. Keep CRLF.","tags":"","created_at":"2026-12-13T19:53:34.521Z","updated_at":"2026-12-17T02:38:37.272Z"}}
+{"node":{"id":"file-18","kind":"file","title":"test/install.test.ts","summary":"Checks installer behavior, package and plugin licences, source inclusion, version and MCP configuration parity.","body":"","tags":"","created_at":"2026-12-14T22:39:01.819Z","updated_at":"2026-12-17T02:38:37.293Z"}}
+{"node":{"id":"file-19","kind":"file","title":"installer/README.md","summary":"Guide bundled in the Windows Codex ZIP, with installation, usage and avoiding duplicate registration.","body":"","tags":"","created_at":"2026-12-14T23:31:41.630Z","updated_at":"2026-12-17T02:38:37.330Z","uid":"784ddad9668e"}}
+{"node":{"id":"file-20","kind":"file","title":"README.md","summary":"Release-first installation, marketplace commands for Codex and Claude Code, CLI, privacy and development.","body":"","tags":"","created_at":"2026-12-16T20:27:30.890Z","updated_at":"2026-12-17T02:38:37.366Z","uid":"57ebad9e1954"}}
+{"node":{"id":"file-21","kind":"file","title":"INSTALL.md","summary":"Windows release setup, building the ZIP, source installation, updates and troubleshooting.","body":"","tags":"","created_at":"2026-12-16T20:27:30.919Z","updated_at":"2026-12-17T02:38:37.405Z","uid":"1391dc8da30f"}}
+{"node":{"id":"file-22","kind":"file","title":"package.json","summary":"AGPL-3.0-only CLI package with compiled modules, TypeScript sources, build config, skill and viewer.","body":"","tags":"","created_at":"2026-12-16T20:27:30.947Z","updated_at":"2026-12-17T02:38:37.427Z","uid":"b2a91a3e537f"}}
+{"node":{"id":"file-23","kind":"file","title":".gitignore","summary":"Exclude local settings, secrets, build output, backups, local Claude hooks and logs.","body":"","tags":"","created_at":"2026-12-16T20:27:30.974Z","updated_at":"2026-12-16T20:41:23.305Z","uid":"ac51814645bd"}}
+{"node":{"id":"file-24","kind":"file","title":".projmap/.gitignore","summary":"Exclude local SQLite cache files and temporary map writes.","body":"","tags":"","created_at":"2026-12-16T20:27:31.004Z","updated_at":"2026-12-16T20:27:31.004Z","uid":"b1d48e076ca3"}}
+{"node":{"id":"file-25","kind":"file","title":"AGENTS.md","summary":"Map-first project guidance and rules for keeping private information out of the shared map.","body":"","tags":"","created_at":"2026-12-16T20:27:31.031Z","updated_at":"2026-12-16T20:27:31.031Z","uid":"ac08ccd7f7a2"}}
+{"node":{"id":"file-26","kind":"file","title":"src/capture.ts","summary":"Seed four linked entries, install project hooks, link Git commits to files and remind Claude to record changes.","body":"","tags":"","created_at":"2026-12-16T20:41:08.188Z","updated_at":"2026-12-17T02:38:37.461Z","uid":"23a601a2e068"}}
+{"node":{"id":"file-27","kind":"file","title":"src/indexer.ts","summary":"Parse tracked source with Tree-sitter and refresh only blank summaries or those with the explicit [Tree-sitter] marker.","body":"","tags":"","created_at":"2026-12-16T20:41:08.252Z","updated_at":"2026-12-17T02:38:37.497Z","uid":"ec750fa13638"}}
+{"node":{"id":"file-28","kind":"file","title":"src/semantic.ts","summary":"CLI and MCP can request local Ollama embeddings and rank filtered map entries by cosine distance using sqlite-vec.","body":"","tags":"","created_at":"2026-12-16T20:41:08.311Z","updated_at":"2026-12-17T02:38:37.531Z","uid":"6830ddbadf15"}}
+{"node":{"id":"file-29","kind":"file","title":"test/features.test.ts","summary":"Tests guided setup, capture, both hooks, parser output and manual summary preservation, embedding requests and vector cache invalidation.","body":"","tags":"","created_at":"2026-12-16T20:41:08.372Z","updated_at":"2026-12-17T02:38:37.567Z","uid":"a26c5373a18f"}}
+{"node":{"id":"file-30","kind":"file","title":"package-lock.json","summary":"Locked npm dependencies with AGPL-3.0-only metadata for the root package.","body":"","tags":"","created_at":"2026-12-16T20:41:08.392Z","updated_at":"2026-12-17T02:38:37.588Z","uid":"b8dab80be0ba"}}
+{"node":{"id":"file-31","kind":"file","title":".agents/plugins/marketplace.json","summary":"Codex codebase-map catalog with a local source in plugins/projmap.","body":"","tags":"","created_at":"2026-12-17T02:28:26.578Z","updated_at":"2026-12-17T02:28:26.578Z","uid":"acc9019ff9d9"}}
+{"node":{"id":"file-32","kind":"file","title":".claude-plugin/marketplace.json","summary":"Claude Code catalog for projmap@codebase-map.","body":"","tags":"","created_at":"2026-12-17T02:28:26.601Z","updated_at":"2026-12-17T02:38:37.625Z","uid":"37bd6e202b67"}}
+{"node":{"id":"file-33","kind":"file","title":"plugins/projmap/.codex-plugin/plugin.json","summary":"Codex plugin licence and version metadata, skills directory and local MCP server definition.","body":"","tags":"","created_at":"2026-12-17T02:28:26.625Z","updated_at":"2026-12-17T02:38:37.645Z","uid":"395200492c2d"}}
+{"node":{"id":"file-34","kind":"file","title":"plugins/projmap/.claude-plugin/plugin.json","summary":"Claude Code plugin licence and version metadata with automatic discovery of skills and the MCP server.","body":"","tags":"","created_at":"2026-12-17T02:28:26.647Z","updated_at":"2026-12-17T02:38:37.668Z","uid":"e3a0a68ad871"}}
+{"node":{"id":"file-35","kind":"file","title":"plugins/projmap/.mcp.json","summary":"Shared stdio server that launches projmap mcp from PATH.","body":"","tags":"","created_at":"2026-12-17T02:28:26.668Z","updated_at":"2026-12-17T02:28:26.668Z","uid":"c1a30ae3b25b"}}
+{"node":{"id":"file-36","kind":"file","title":"LICENSE","summary":"Full GNU Affero General Public License v3 text for the repository and CLI package.","body":"","tags":"","created_at":"2026-12-17T02:38:38.234Z","updated_at":"2026-12-17T02:38:38.234Z","uid":"e321313a8d24"}}
+{"node":{"id":"file-37","kind":"file","title":"plugins/projmap/LICENSE","summary":"Full GNU Affero General Public License v3 text for the standalone marketplace plugin.","body":"","tags":"","created_at":"2026-12-17T02:38:38.257Z","updated_at":"2026-12-17T02:38:38.257Z","uid":"c34eb3f869d5"}}
+{"node":{"id":"step-1","kind":"step","title":"Install Node.js 24+ and Git","summary":"winget install OpenJS.NodeJS.LTS; open a new terminal afterwards so PATH updates","body":"A terminal opened before the install won't find node or projmap (\"not recognized\"). Fix in place: $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')","tags":"","created_at":"2026-11-30T08:50:13.048Z","updated_at":"2026-11-30T08:50:13.048Z"}}
+{"node":{"id":"step-2","kind":"step","title":"Clone, npm install, npm link","summary":"npm install also builds dist/ (prepare script); npm link puts projmap on PATH","body":"","tags":"","created_at":"2026-11-30T08:50:14.300Z","updated_at":"2026-11-30T08:50:14.300Z"}}
+{"node":{"id":"step-3","kind":"step","title":"projmap setup, then projmap doctor","summary":"Once per PC: connects Claude Code, Codex and git; restart both apps after","body":"","tags":"","created_at":"2026-11-30T08:50:15.597Z","updated_at":"2026-11-30T08:50:15.597Z"}}
+{"node":{"id":"step-4","kind":"step","title":"projmap init in each project","summary":"Initialize the map and .gitattributes, migrate root and nested CLAUDE.md into sibling AGENTS.md files and commit the changes.","body":"","tags":"","created_at":"2026-11-30T08:50:16.949Z","updated_at":"2026-12-16T20:21:02.916Z"}}
+{"node":{"id":"step-5","kind":"step","title":"Install from a package file (no GitHub)","summary":"npm pack on a PC with the repo, copy projmap-x.y.z.tgz, then npm install -g <file>; see INSTALL.md","body":"Package (~40 KB) contains dist/, ui/, skills/ and README; dependencies come from the npm registry at install time. `npm warn install-scripts` on install is harmless (dist is prebuilt). Installed under `npm root -g`\\projmap.","tags":"","created_at":"2026-11-30T18:51:00.722Z","updated_at":"2026-11-30T18:51:00.722Z"}}
+{"node":{"id":"step-6","kind":"step","title":"Update projmap on a PC","summary":"git pull + npm install (or new .tgz), then projmap setup to refresh the skill copy, doctor, restart apps; see INSTALL.md section 6","body":"","tags":"","created_at":"2026-12-13T07:56:08.001Z","updated_at":"2026-12-13T07:56:08.001Z"}}
+{"node":{"id":"chg-1","kind":"change","title":"Add /projmap skill, map_init, map_gaps and default-use instructions","summary":"Added on-demand map creation, updates and default use.","body":"","tags":"","created_at":"2026-11-30T08:58:41.967Z","updated_at":"2026-12-17T02:43:44.643Z"}}
+{"node":{"id":"chg-2","kind":"change","title":"Add INSTALL.md: work PC and Codex setup guide","summary":"Install via git or package file, automatic and manual Codex setup, verify, troubleshooting","body":"","tags":"","created_at":"2026-11-30T18:51:02.268Z","updated_at":"2026-11-30T18:51:02.268Z"}}
+{"node":{"id":"chg-3","kind":"change","title":"Add map_delete tool; friendly error on duplicate title rename","summary":"AI can now delete stale nodes via MCP; update() rejects a title already used in that kind with a clear message","body":"map_gaps reported gone files but the AI had no MCP way to remove them (only the CLI had delete). Renaming to a taken title used to surface a raw SQLite UNIQUE error. Covered by store.test.ts (tool list + rename clash).","tags":"","created_at":"2026-12-13T03:19:04.233Z","updated_at":"2026-12-13T03:19:04.233Z"}}
+{"node":{"id":"chg-4","kind":"change","title":"Needs-review flags, tag search, change commits, Markdown export","summary":"map_gaps flags nodes linked to changed files; search -t/tag; map_get shows a change's commit; projmap export","body":"","tags":"feature","created_at":"2026-12-13T07:24:45.434Z","updated_at":"2026-12-13T07:24:45.434Z"}}
+{"node":{"id":"chg-5","kind":"change","title":"One-click Codex installer bundle","summary":"Added install-codex.cmd and an INSTALL.md section for building projmap-codex-install.zip for other devs","body":"Tested in a sandbox with a throwaway npm prefix and home folder: install, setup codex git and doctor all OK. Fixed process.exit(boolean) in the Node version check (Node 26 rejects it).","tags":"","created_at":"2026-12-13T19:53:37.903Z","updated_at":"2026-12-13T19:53:37.903Z"}}
+{"node":{"id":"chg-6","kind":"change","title":"Gaps: entries committed with their file are not stale","summary":"map_gaps no longer flags a file whose last commit also rewrote its map.jsonl entry","body":"Before: an entry updated and then committed with the code always looked stale, because the commit time is later than updated_at. Now, if the file's last commit diff of .projmap/map.jsonl adds that node's line, the file counts as up to date. Merge commits fall back to the old date check, which errs towards flagging the file. The test in test/mcp.test.ts fails without the fix.","tags":"bugfix","created_at":"2026-12-13T20:12:31.104Z","updated_at":"2026-12-13T20:12:31.104Z"}}
+{"node":{"id":"chg-7","kind":"change","title":"Document the Claude repair handoff","summary":"Added a review handoff with prioritized fixes and verification steps for Claude Code.","body":"Documentation only. The listed changes are proposed work and have not been implemented.","tags":"","created_at":"2026-12-14T22:31:19.741Z","updated_at":"2026-12-14T22:31:19.741Z"}}
+{"node":{"id":"chg-8","kind":"change","title":"Batch 1 fixes: exact search, CRLF test, installer exit codes, uncommitted edits, paths with spaces","summary":"Handoff fixes 1-5: tiered search, pending git edits in gaps, NUL-delimited git, space-safe paths, installer propagates failures","body":"1 search: exact id/path/filename (Windows separators, mixed case) first, then phrase/all-words, then partial; kind/tag filters in SQL before limit; deduped. CLI, MCP and viewer all call store.search.\n2 skill test accepts CRLF.\n3 install-codex.cmd checks each step: npm fail = nothing changed; setup codex fail = partial + recovery command; setup git fail = optional note; doctor fail = exit 1. cli setup codex now caught; doctor skips git checks when Git is not installed.\n4 gaps: git status --porcelain -z gives staged/unstaged modified, added, deleted, renamed, untracked; mapped files flagged as pendingFiles until the entry is updated after the file's mtime (no commit needed, no endless loop); linked nodes go to needsReview; failed git calls become warnings (\"incomplete\").\n5 looksLikePath allows spaces; excludes absolute, drive, URL and ../ paths and labels without slash/extension; GIT_LITERAL_PATHSPECS and -z output.","tags":"","created_at":"2026-12-14T22:39:10.863Z","updated_at":"2026-12-14T22:39:10.863Z"}}
+{"node":{"id":"chg-9","kind":"change","title":"Batch 2 fixes: stable ids and history, field-level merge, safe saves","summary":"Handoff fixes 6-8: uid + deleted-id high-water, commitOf by uid, per-field merge with conflict blocks, atomic write-before-commit","body":"6: NodeRec.uid, MapData.next, store schema 3 (uid column, migration), remove() raises next:<prefix>, commitOf by uid (legacy: uncertain note). 7: mergeFields in sync.ts used by mergeMaps, combine and parse of duplicate lines; MergeResult.conflicts; gaps lists nodes with conflict blocks. 8: transaction writes text then commits, ROLLBACK only if a transaction is open, original error kept, writeText/replaceText atomic, stale-file guard. Tests in test/sync.test.ts (both directions, ties, no-base markers, duplicate lines, id reuse + cache rebuild, legacy uncertainty, failed save before/at replace, retry, reopen, external change, two stores, real two-clone field merge and commitOf through renumbering).","tags":"","created_at":"2026-12-14T22:44:57.331Z","updated_at":"2026-12-14T22:44:57.331Z"}}
+{"node":{"id":"chg-10","kind":"change","title":"Batch 3 fixes: project selection, instructions and status, viewer refresh","summary":"Handoff fixes 9-11: map_use and multi-root write guard, targeted-investigation instructions and .projmap/ignore, viewer re-runs searches","body":"9: mcp.ts openMaps/resolveMap(write), map_use tool, map_init project arg, overview shows project. 10: CLAUDE_BLOCK, serverInstructions and SKILL.md allow narrow investigation of uncovered files then documenting, defer to stricter repo rules, state map_gaps coverage limits; skill status reports a missing map without map_init; gaps honours .projmap/ignore globs and explains what \"no gaps\" covers. 11: ui/index.html re-runs an active search after each data change, drops outdated search/detail responses, clears details when the selected node is deleted, shows \"no matches\" vs \"map is empty\". Verified in the browser on a disposable map (add, rename, delete with a search active).","tags":"","created_at":"2026-12-14T22:49:22.616Z","updated_at":"2026-12-14T22:49:22.616Z"}}
+{"node":{"id":"chg-11","kind":"change","title":"Release 0.2.0","summary":"Version 0.2.0 (handoff batches 1-3); reinstalled here for Claude Code and Codex; projmap-codex-install.zip rebuilt","body":"package.json/lock, MCP server version and INSTALL.md package names bumped from 0.1.0. projmap setup refreshed both skill copies here; doctor all OK. Zip = install-codex.cmd + projmap-0.2.0.tgz; package test-installed into a temp prefix.","tags":"","created_at":"2026-12-14T22:53:06.375Z","updated_at":"2026-12-14T22:53:06.375Z"}}
+{"node":{"id":"chg-12","kind":"change","title":"Include a developer quick start with the Codex installer","summary":"Added a standalone README and verified a copy of the installer bundle with the guide inside installer/.","body":"","tags":"","created_at":"2026-12-14T23:31:41.678Z","updated_at":"2026-12-14T23:31:41.678Z","uid":"f19ff05c72e5"}}
+{"node":{"id":"chg-13","kind":"change","title":"Migrate Claude project instructions to AGENTS.md","summary":"Updated CLI, MCP, skill, docs and tests for verified root-level migration and migrated this repository.","body":"","tags":"","created_at":"2026-12-16T20:18:07.557Z","updated_at":"2026-12-16T20:18:07.557Z","uid":"debbe33bd768"}}
+{"node":{"id":"chg-14","kind":"change","title":"Migrate nested Claude instructions in place","summary":"Extended CLI, MCP and skill updates to merge and verify each folder independently. Added nested regression coverage and updated guides.","body":"","tags":"","created_at":"2026-12-16T20:21:02.995Z","updated_at":"2026-12-16T20:21:02.995Z","uid":"2a4a240c7246"}}
+{"node":{"id":"chg-15","kind":"change","title":"Prepare source and documentation for public sharing","summary":"Clarified setup and privacy, restricted package contents, guarded initialization, aligned version reporting and expanded regression tests.","body":"","tags":"","created_at":"2026-12-16T20:27:31.084Z","updated_at":"2026-12-16T20:27:31.084Z","uid":"e6aef5b19ef4"}}
+{"node":{"id":"chg-16","kind":"change","title":"Retire the completed repair handoff","summary":"Removed the archived repair plan and its file entry after confirming the remaining documents and runtime files are still in use.","body":"","tags":"","created_at":"2026-12-16T20:29:03.527Z","updated_at":"2026-12-16T20:29:03.527Z","uid":"b21ae3d85601"}}
+{"node":{"id":"chg-17","kind":"change","title":"Ship guided setup, automatic capture, indexing, semantic search and decision history","summary":"Added the remaining project features and replaced the README checklist with setup, usage, privacy and removal instructions.","body":"","tags":"","created_at":"2026-12-16T20:41:23.482Z","updated_at":"2026-12-16T20:41:23.482Z","uid":"99d1662e1097"}}
+{"node":{"id":"chg-18","kind":"change","title":"Distinguish generated summaries from handwritten Tree-sitter descriptions","summary":"Require an explicit [Tree-sitter] marker for automatic updates to populated summaries.","body":"","tags":"","created_at":"2026-12-16T20:42:18.722Z","updated_at":"2026-12-16T20:42:18.722Z","uid":"b2703cac658d"}}
+{"node":{"id":"chg-19","kind":"change","title":"Rename the GitHub repository to Codebase-Map","summary":"Updated the clone URL and checkout examples while retaining the projmap package, command and skill names.","body":"","tags":"","created_at":"2026-12-16T20:48:01.139Z","updated_at":"2026-12-16T20:48:01.139Z","uid":"e8a3377e16a8"}}
+{"node":{"id":"chg-20","kind":"change","title":"Package v0.3.0 for GitHub Releases and both marketplaces","summary":"Provide a Windows Codex ZIP, a cross-platform npm archive and two catalogs for the shared plugin.","body":"","tags":"","created_at":"2026-12-17T02:28:26.714Z","updated_at":"2026-12-17T02:28:26.714Z","uid":"c126da5e59af"}}
+{"node":{"id":"chg-21","kind":"change","title":"Apply AGPLv3 and copyright notices for v0.3.1","summary":"Aligned CLI, installer, marketplace and documentation licensing. Added distribution checks for licence consistency and source inclusion.","body":"","tags":"","created_at":"2026-12-17T02:38:38.305Z","updated_at":"2026-12-17T02:38:38.305Z","uid":"eb672f9509fd"}}
+{"node":{"id":"chg-22","kind":"change","title":"Start published history from the AGPLv3 release","summary":"Use a single v0.3.1 root for the branch and tag, remove a stale commit citation and align the release source archive.","body":"","tags":"","created_at":"2026-12-17T02:43:44.687Z","updated_at":"2026-12-17T02:43:44.687Z","uid":"444a75b3f6e4"}}
+{"edge":{"from":"chg-1","rel":"changes","to":"comp-3","created_at":"2026-11-30T08:58:41.977Z"}}
+{"edge":{"from":"chg-1","rel":"changes","to":"comp-6","created_at":"2026-11-30T08:58:41.977Z"}}
+{"edge":{"from":"chg-1","rel":"changes","to":"comp-7","created_at":"2026-11-30T08:58:41.977Z"}}
+{"edge":{"from":"chg-1","rel":"changes","to":"comp-9","created_at":"2026-11-30T08:58:41.977Z"}}
+{"edge":{"from":"chg-1","rel":"changes","to":"comp-10","created_at":"2026-11-30T08:58:41.977Z"}}
+{"edge":{"from":"chg-1","rel":"changes","to":"req-7","created_at":"2026-11-30T08:58:41.977Z"}}
+{"edge":{"from":"chg-2","rel":"changes","to":"comp-6","created_at":"2026-11-30T18:51:02.277Z"}}
+{"edge":{"from":"chg-2","rel":"changes","to":"req-3","created_at":"2026-11-30T18:51:02.277Z"}}
+{"edge":{"from":"chg-2","rel":"changes","to":"req-6","created_at":"2026-11-30T18:51:02.277Z"}}
+{"edge":{"from":"chg-3","rel":"changes","to":"file-1","created_at":"2026-12-13T03:19:04.234Z"}}
+{"edge":{"from":"chg-3","rel":"changes","to":"file-4","created_at":"2026-12-13T03:19:04.234Z"}}
+{"edge":{"from":"chg-3","rel":"changes","to":"file-11","created_at":"2026-12-13T03:19:04.234Z"}}
+{"edge":{"from":"chg-4","rel":"changes","to":"file-1","created_at":"2026-12-13T07:24:51.729Z"}}
+{"edge":{"from":"chg-4","rel":"changes","to":"file-4","created_at":"2026-12-13T07:24:51.845Z"}}
+{"edge":{"from":"chg-4","rel":"changes","to":"file-5","created_at":"2026-12-13T07:24:51.971Z"}}
+{"edge":{"from":"chg-4","rel":"changes","to":"file-6","created_at":"2026-12-13T07:24:52.110Z"}}
+{"edge":{"from":"chg-4","rel":"changes","to":"file-11","created_at":"2026-12-13T07:24:52.345Z"}}
+{"edge":{"from":"chg-4","rel":"changes","to":"file-13","created_at":"2026-12-13T07:24:52.233Z"}}
+{"edge":{"from":"chg-4","rel":"changes","to":"file-14","created_at":"2026-12-13T07:24:52.594Z"}}
+{"edge":{"from":"chg-4","rel":"changes","to":"file-15","created_at":"2026-12-13T07:24:52.466Z"}}
+{"edge":{"from":"chg-5","rel":"changes","to":"chg-2","created_at":"2026-12-13T19:53:37.914Z"}}
+{"edge":{"from":"chg-5","rel":"changes","to":"comp-6","created_at":"2026-12-13T19:53:37.914Z"}}
+{"edge":{"from":"chg-5","rel":"changes","to":"file-16","created_at":"2026-12-13T19:53:37.914Z"}}
+{"edge":{"from":"chg-6","rel":"changes","to":"comp-9","created_at":"2026-12-13T20:12:31.114Z"}}
+{"edge":{"from":"chg-6","rel":"changes","to":"file-13","created_at":"2026-12-13T20:12:31.114Z"}}
+{"edge":{"from":"chg-6","rel":"changes","to":"file-15","created_at":"2026-12-13T20:12:31.114Z"}}
+{"edge":{"from":"chg-8","rel":"changes","to":"comp-7","created_at":"2026-12-14T22:39:10.863Z"}}
+{"edge":{"from":"chg-8","rel":"changes","to":"file-1","created_at":"2026-12-14T22:39:10.863Z"}}
+{"edge":{"from":"chg-8","rel":"changes","to":"file-5","created_at":"2026-12-14T22:39:10.863Z"}}
+{"edge":{"from":"chg-8","rel":"changes","to":"file-8","created_at":"2026-12-14T22:39:10.863Z"}}
+{"edge":{"from":"chg-8","rel":"changes","to":"file-11","created_at":"2026-12-14T22:39:10.863Z"}}
+{"edge":{"from":"chg-8","rel":"changes","to":"file-13","created_at":"2026-12-14T22:39:10.863Z"}}
+{"edge":{"from":"chg-8","rel":"changes","to":"file-15","created_at":"2026-12-14T22:39:10.863Z"}}
+{"edge":{"from":"chg-8","rel":"changes","to":"file-16","created_at":"2026-12-14T22:39:10.863Z"}}
+{"edge":{"from":"chg-8","rel":"changes","to":"file-18","created_at":"2026-12-14T22:39:10.863Z"}}
+{"edge":{"from":"chg-9","rel":"changes","to":"comp-1","created_at":"2026-12-14T22:44:57.343Z"}}
+{"edge":{"from":"chg-9","rel":"changes","to":"comp-2","created_at":"2026-12-14T22:44:57.343Z"}}
+{"edge":{"from":"chg-9","rel":"changes","to":"file-1","created_at":"2026-12-14T22:44:57.343Z"}}
+{"edge":{"from":"chg-9","rel":"changes","to":"file-3","created_at":"2026-12-14T22:44:57.343Z"}}
+{"edge":{"from":"chg-9","rel":"changes","to":"file-12","created_at":"2026-12-14T22:44:57.343Z"}}
+{"edge":{"from":"chg-9","rel":"changes","to":"file-13","created_at":"2026-12-14T22:44:57.343Z"}}
+{"edge":{"from":"chg-9","rel":"changes","to":"req-4","created_at":"2026-12-14T22:44:57.343Z"}}
+{"edge":{"from":"chg-10","rel":"changes","to":"file-4","created_at":"2026-12-14T22:49:22.617Z"}}
+{"edge":{"from":"chg-10","rel":"changes","to":"file-7","created_at":"2026-12-14T22:49:22.617Z"}}
+{"edge":{"from":"chg-10","rel":"changes","to":"file-10","created_at":"2026-12-14T22:49:22.617Z"}}
+{"edge":{"from":"chg-10","rel":"changes","to":"file-11","created_at":"2026-12-14T22:49:22.617Z"}}
+{"edge":{"from":"chg-10","rel":"changes","to":"file-13","created_at":"2026-12-14T22:49:22.617Z"}}
+{"edge":{"from":"chg-10","rel":"changes","to":"file-14","created_at":"2026-12-14T22:49:22.617Z"}}
+{"edge":{"from":"chg-10","rel":"changes","to":"file-15","created_at":"2026-12-14T22:49:22.617Z"}}
+{"edge":{"from":"chg-11","rel":"changes","to":"file-4","created_at":"2026-12-14T22:53:06.386Z"}}
+{"edge":{"from":"chg-11","rel":"changes","to":"file-16","created_at":"2026-12-14T22:53:06.386Z"}}
+{"edge":{"from":"chg-11","rel":"changes","to":"step-6","created_at":"2026-12-14T22:53:06.386Z"}}
+{"edge":{"from":"chg-12","rel":"changes","to":"comp-6","created_at":"2026-12-14T23:31:41.679Z"}}
+{"edge":{"from":"chg-12","rel":"changes","to":"file-19","created_at":"2026-12-14T23:31:41.679Z"}}
+{"edge":{"from":"chg-12","rel":"changes","to":"req-6","created_at":"2026-12-14T23:31:41.679Z"}}
+{"edge":{"from":"chg-13","rel":"changes","to":"comp-6","created_at":"2026-12-16T20:18:07.558Z"}}
+{"edge":{"from":"chg-13","rel":"changes","to":"dec-17","created_at":"2026-12-16T20:18:07.558Z"}}
+{"edge":{"from":"chg-13","rel":"changes","to":"file-4","created_at":"2026-12-16T20:18:07.558Z"}}
+{"edge":{"from":"chg-13","rel":"changes","to":"file-5","created_at":"2026-12-16T20:18:07.558Z"}}
+{"edge":{"from":"chg-13","rel":"changes","to":"file-7","created_at":"2026-12-16T20:18:07.558Z"}}
+{"edge":{"from":"chg-13","rel":"changes","to":"file-14","created_at":"2026-12-16T20:18:07.558Z"}}
+{"edge":{"from":"chg-13","rel":"changes","to":"file-15","created_at":"2026-12-16T20:18:07.558Z"}}
+{"edge":{"from":"chg-13","rel":"changes","to":"file-19","created_at":"2026-12-16T20:18:07.558Z"}}
+{"edge":{"from":"chg-13","rel":"changes","to":"step-4","created_at":"2026-12-16T20:18:07.558Z"}}
+{"edge":{"from":"chg-14","rel":"changes","to":"comp-6","created_at":"2026-12-16T20:21:02.995Z"}}
+{"edge":{"from":"chg-14","rel":"changes","to":"file-4","created_at":"2026-12-16T20:21:02.996Z"}}
+{"edge":{"from":"chg-14","rel":"changes","to":"file-5","created_at":"2026-12-16T20:21:02.996Z"}}
+{"edge":{"from":"chg-14","rel":"changes","to":"file-7","created_at":"2026-12-16T20:21:02.996Z"}}
+{"edge":{"from":"chg-14","rel":"changes","to":"file-14","created_at":"2026-12-16T20:21:02.996Z"}}
+{"edge":{"from":"chg-14","rel":"changes","to":"file-15","created_at":"2026-12-16T20:21:02.996Z"}}
+{"edge":{"from":"chg-14","rel":"changes","to":"file-19","created_at":"2026-12-16T20:21:02.996Z"}}
+{"edge":{"from":"chg-14","rel":"changes","to":"step-4","created_at":"2026-12-16T20:21:02.996Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"comp-3","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"comp-6","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-1","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-4","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-5","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-7","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-9","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-14","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-15","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-19","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-20","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-21","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-22","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-23","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-24","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-15","rel":"changes","to":"file-25","created_at":"2026-12-16T20:27:31.085Z"}}
+{"edge":{"from":"chg-16","rel":"changes","to":"chg-7","created_at":"2026-12-16T20:29:03.528Z"}}
+{"edge":{"from":"chg-16","rel":"changes","to":"chg-15","created_at":"2026-12-16T20:29:03.528Z"}}
+{"edge":{"from":"chg-16","rel":"relates_to","to":"file-20","created_at":"2026-12-16T20:29:03.528Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"comp-3","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"comp-4","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"comp-8","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"comp-11","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"comp-12","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"comp-13","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"dec-20","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"dec-21","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-1","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-4","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-5","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-10","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-11","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-13","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-19","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-20","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-22","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-23","created_at":"2026-12-16T20:41:23.484Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-26","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-27","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-28","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-29","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-17","rel":"changes","to":"file-30","created_at":"2026-12-16T20:41:23.483Z"}}
+{"edge":{"from":"chg-18","rel":"changes","to":"comp-12","created_at":"2026-12-16T20:42:18.723Z"}}
+{"edge":{"from":"chg-18","rel":"changes","to":"file-20","created_at":"2026-12-16T20:42:18.723Z"}}
+{"edge":{"from":"chg-18","rel":"changes","to":"file-27","created_at":"2026-12-16T20:42:18.723Z"}}
+{"edge":{"from":"chg-18","rel":"changes","to":"file-29","created_at":"2026-12-16T20:42:18.723Z"}}
+{"edge":{"from":"chg-19","rel":"changes","to":"comp-6","created_at":"2026-12-16T20:48:01.140Z"}}
+{"edge":{"from":"chg-19","rel":"changes","to":"file-20","created_at":"2026-12-16T20:48:01.140Z"}}
+{"edge":{"from":"chg-19","rel":"changes","to":"file-21","created_at":"2026-12-16T20:48:01.140Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"comp-6","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"comp-10","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-7","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-14","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-16","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-18","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-19","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-20","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-21","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-22","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-30","created_at":"2026-12-17T02:28:26.715Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-31","created_at":"2026-12-17T02:28:26.716Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-32","created_at":"2026-12-17T02:28:26.716Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-33","created_at":"2026-12-17T02:28:26.716Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-34","created_at":"2026-12-17T02:28:26.716Z"}}
+{"edge":{"from":"chg-20","rel":"changes","to":"file-35","created_at":"2026-12-17T02:28:26.716Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"comp-4","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"comp-6","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"comp-10","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-1","created_at":"2026-12-17T02:38:38.306Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-2","created_at":"2026-12-17T02:38:38.306Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-3","created_at":"2026-12-17T02:38:38.306Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-4","created_at":"2026-12-17T02:38:38.306Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-5","created_at":"2026-12-17T02:38:38.306Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-6","created_at":"2026-12-17T02:38:38.306Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-7","created_at":"2026-12-17T02:38:38.306Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-8","created_at":"2026-12-17T02:38:38.306Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-9","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-10","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-11","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-12","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-13","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-14","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-15","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-16","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-18","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-19","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-20","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-21","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-22","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-26","created_at":"2026-12-17T02:38:38.307Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-27","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-28","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-29","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-30","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-32","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-33","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-34","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-36","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-21","rel":"changes","to":"file-37","created_at":"2026-12-17T02:38:38.308Z"}}
+{"edge":{"from":"chg-22","rel":"changes","to":"chg-1","created_at":"2026-12-17T02:43:44.688Z"}}
+{"edge":{"from":"chg-22","rel":"relates_to","to":"chg-21","created_at":"2026-12-17T02:43:44.689Z"}}
+{"edge":{"from":"chg-22","rel":"relates_to","to":"comp-6","created_at":"2026-12-17T02:43:44.689Z"}}
+{"edge":{"from":"comp-1","rel":"decided_by","to":"dec-2","created_at":"2026-11-30T08:49:39.463Z"}}
+{"edge":{"from":"comp-1","rel":"decided_by","to":"dec-6","created_at":"2026-11-30T08:49:39.463Z"}}
+{"edge":{"from":"comp-1","rel":"depends_on","to":"comp-2","created_at":"2026-11-30T08:50:07.086Z"}}
+{"edge":{"from":"comp-1","rel":"implements","to":"req-1","created_at":"2026-11-30T08:49:39.463Z"}}
+{"edge":{"from":"comp-1","rel":"implements","to":"req-2","created_at":"2026-11-30T08:49:39.463Z"}}
+{"edge":{"from":"comp-2","rel":"decided_by","to":"dec-6","created_at":"2026-11-30T08:49:40.921Z"}}
+{"edge":{"from":"comp-2","rel":"decided_by","to":"dec-7","created_at":"2026-11-30T08:49:40.921Z"}}
+{"edge":{"from":"comp-2","rel":"implements","to":"req-4","created_at":"2026-11-30T08:49:40.921Z"}}
+{"edge":{"from":"comp-3","rel":"decided_by","to":"dec-1","created_at":"2026-11-30T08:49:43.324Z"}}
+{"edge":{"from":"comp-3","rel":"decided_by","to":"dec-3","created_at":"2026-11-30T08:49:43.324Z"}}
+{"edge":{"from":"comp-3","rel":"decided_by","to":"dec-4","created_at":"2026-11-30T08:49:43.324Z"}}
+{"edge":{"from":"comp-3","rel":"depends_on","to":"comp-1","created_at":"2026-11-30T08:50:07.737Z"}}
+{"edge":{"from":"comp-3","rel":"depends_on","to":"comp-5","created_at":"2026-11-30T08:50:08.387Z"}}
+{"edge":{"from":"comp-3","rel":"depends_on","to":"comp-13","created_at":"2026-12-16T20:41:08.354Z"}}
+{"edge":{"from":"comp-3","rel":"implements","to":"req-2","created_at":"2026-11-30T08:49:43.323Z"}}
+{"edge":{"from":"comp-3","rel":"implements","to":"req-3","created_at":"2026-11-30T08:49:43.324Z"}}
+{"edge":{"from":"comp-4","rel":"decided_by","to":"dec-1","created_at":"2026-11-30T08:49:44.576Z"}}
+{"edge":{"from":"comp-4","rel":"depends_on","to":"comp-1","created_at":"2026-11-30T08:50:09.041Z"}}
+{"edge":{"from":"comp-4","rel":"depends_on","to":"comp-6","created_at":"2026-11-30T08:50:09.591Z"}}
+{"edge":{"from":"comp-4","rel":"depends_on","to":"comp-11","created_at":"2026-12-16T20:41:08.209Z"}}
+{"edge":{"from":"comp-4","rel":"depends_on","to":"comp-12","created_at":"2026-12-16T20:41:08.272Z"}}
+{"edge":{"from":"comp-4","rel":"depends_on","to":"comp-13","created_at":"2026-12-16T20:41:08.331Z"}}
+{"edge":{"from":"comp-4","rel":"implements","to":"req-6","created_at":"2026-11-30T08:49:44.575Z"}}
+{"edge":{"from":"comp-5","rel":"decided_by","to":"dec-3","created_at":"2026-11-30T08:49:45.874Z"}}
+{"edge":{"from":"comp-5","rel":"implements","to":"req-2","created_at":"2026-11-30T08:49:45.874Z"}}
+{"edge":{"from":"comp-6","rel":"decided_by","to":"dec-4","created_at":"2026-11-30T08:49:48.674Z"}}
+{"edge":{"from":"comp-6","rel":"decided_by","to":"dec-5","created_at":"2026-11-30T08:49:48.674Z"}}
+{"edge":{"from":"comp-6","rel":"decided_by","to":"dec-7","created_at":"2026-11-30T08:49:48.674Z"}}
+{"edge":{"from":"comp-6","rel":"implements","to":"req-3","created_at":"2026-11-30T08:49:48.674Z"}}
+{"edge":{"from":"comp-6","rel":"implements","to":"req-6","created_at":"2026-11-30T08:49:48.674Z"}}
+{"edge":{"from":"comp-6","rel":"implements","to":"req-7","created_at":"2026-11-30T08:58:40.265Z"}}
+{"edge":{"from":"comp-7","rel":"depends_on","to":"comp-3","created_at":"2026-11-30T08:49:49.966Z"}}
+{"edge":{"from":"comp-7","rel":"implements","to":"req-6","created_at":"2026-11-30T08:49:49.966Z"}}
+{"edge":{"from":"comp-8","rel":"decided_by","to":"dec-8","created_at":"2026-11-30T08:49:51.175Z"}}
+{"edge":{"from":"comp-8","rel":"decided_by","to":"dec-11","created_at":"2026-12-13T07:24:52.832Z"}}
+{"edge":{"from":"comp-8","rel":"depends_on","to":"comp-1","created_at":"2026-11-30T08:49:51.175Z"}}
+{"edge":{"from":"comp-8","rel":"implements","to":"req-5","created_at":"2026-11-30T08:49:51.175Z"}}
+{"edge":{"from":"comp-9","rel":"decided_by","to":"dec-10","created_at":"2026-12-13T07:24:52.709Z"}}
+{"edge":{"from":"comp-9","rel":"depends_on","to":"comp-1","created_at":"2026-11-30T08:58:26.272Z"}}
+{"edge":{"from":"comp-9","rel":"implements","to":"req-7","created_at":"2026-11-30T08:58:26.272Z"}}
+{"edge":{"from":"comp-10","rel":"decided_by","to":"dec-9","created_at":"2026-11-30T08:58:28.425Z"}}
+{"edge":{"from":"comp-10","rel":"depends_on","to":"comp-3","created_at":"2026-11-30T08:58:28.425Z"}}
+{"edge":{"from":"comp-10","rel":"depends_on","to":"comp-9","created_at":"2026-11-30T08:58:28.425Z"}}
+{"edge":{"from":"comp-10","rel":"implements","to":"req-7","created_at":"2026-11-30T08:58:28.425Z"}}
+{"edge":{"from":"comp-11","rel":"depends_on","to":"comp-1","created_at":"2026-12-16T20:41:08.166Z"}}
+{"edge":{"from":"comp-11","rel":"implements","to":"req-7","created_at":"2026-12-16T20:41:08.166Z"}}
+{"edge":{"from":"comp-12","rel":"depends_on","to":"comp-1","created_at":"2026-12-16T20:41:08.231Z"}}
+{"edge":{"from":"comp-12","rel":"implements","to":"req-2","created_at":"2026-12-16T20:41:08.231Z"}}
+{"edge":{"from":"comp-13","rel":"depends_on","to":"comp-1","created_at":"2026-12-16T20:41:08.292Z"}}
+{"edge":{"from":"comp-13","rel":"implements","to":"req-2","created_at":"2026-12-16T20:41:08.292Z"}}
+{"edge":{"from":"dec-1","rel":"relates_to","to":"req-6","created_at":"2026-11-30T08:49:20.695Z"}}
+{"edge":{"from":"dec-2","rel":"relates_to","to":"req-1","created_at":"2026-11-30T08:49:22.901Z"}}
+{"edge":{"from":"dec-2","rel":"relates_to","to":"req-2","created_at":"2026-11-30T08:49:22.901Z"}}
+{"edge":{"from":"dec-3","rel":"relates_to","to":"req-2","created_at":"2026-11-30T08:49:24.051Z"}}
+{"edge":{"from":"dec-4","rel":"relates_to","to":"req-3","created_at":"2026-11-30T08:49:26.342Z"}}
+{"edge":{"from":"dec-5","rel":"relates_to","to":"req-3","created_at":"2026-11-30T08:49:28.205Z"}}
+{"edge":{"from":"dec-6","rel":"relates_to","to":"req-4","created_at":"2026-11-30T08:49:30.802Z"}}
+{"edge":{"from":"dec-7","rel":"relates_to","to":"req-4","created_at":"2026-11-30T08:49:33.741Z"}}
+{"edge":{"from":"dec-8","rel":"relates_to","to":"req-1","created_at":"2026-11-30T08:49:35.701Z"}}
+{"edge":{"from":"dec-8","rel":"relates_to","to":"req-5","created_at":"2026-11-30T08:49:35.701Z"}}
+{"edge":{"from":"dec-9","rel":"relates_to","to":"req-3","created_at":"2026-11-30T08:58:24.182Z"}}
+{"edge":{"from":"dec-9","rel":"relates_to","to":"req-7","created_at":"2026-11-30T08:58:24.182Z"}}
+{"edge":{"from":"dec-12","rel":"relates_to","to":"file-13","created_at":"2026-12-14T22:39:13.581Z"}}
+{"edge":{"from":"dec-13","rel":"relates_to","to":"comp-2","created_at":"2026-12-14T22:44:43.480Z"}}
+{"edge":{"from":"dec-13","rel":"supersedes","to":"dec-7","created_at":"2026-12-14T22:44:43.480Z"}}
+{"edge":{"from":"dec-14","rel":"relates_to","to":"comp-1","created_at":"2026-12-14T22:44:47.962Z"}}
+{"edge":{"from":"dec-14","rel":"relates_to","to":"dec-6","created_at":"2026-12-14T22:44:47.962Z"}}
+{"edge":{"from":"dec-14","rel":"supersedes","to":"dec-10","created_at":"2026-12-14T22:44:47.962Z"}}
+{"edge":{"from":"dec-15","rel":"relates_to","to":"comp-1","created_at":"2026-12-14T22:44:51.531Z"}}
+{"edge":{"from":"dec-15","rel":"relates_to","to":"dec-6","created_at":"2026-12-14T22:44:51.531Z"}}
+{"edge":{"from":"dec-16","rel":"relates_to","to":"file-4","created_at":"2026-12-14T22:49:18.532Z"}}
+{"edge":{"from":"dec-17","rel":"relates_to","to":"comp-6","created_at":"2026-12-16T20:18:07.537Z"}}
+{"edge":{"from":"dec-18","rel":"relates_to","to":"comp-6","created_at":"2026-12-16T20:21:02.975Z"}}
+{"edge":{"from":"dec-18","rel":"supersedes","to":"dec-17","created_at":"2026-12-16T20:21:02.975Z"}}
+{"edge":{"from":"dec-19","rel":"relates_to","to":"comp-3","created_at":"2026-12-16T20:27:31.061Z"}}
+{"edge":{"from":"dec-20","rel":"relates_to","to":"comp-11","created_at":"2026-12-16T20:41:08.412Z"}}
+{"edge":{"from":"dec-20","rel":"relates_to","to":"comp-13","created_at":"2026-12-16T20:41:08.413Z"}}
+{"edge":{"from":"dec-21","rel":"relates_to","to":"comp-9","created_at":"2026-12-16T20:41:08.432Z"}}
+{"edge":{"from":"dec-21","rel":"supersedes","to":"dec-10","created_at":"2026-12-16T20:41:08.432Z"}}
+{"edge":{"from":"dec-22","rel":"relates_to","to":"comp-6","created_at":"2026-12-17T02:28:26.692Z"}}
+{"edge":{"from":"dec-22","rel":"relates_to","to":"comp-10","created_at":"2026-12-17T02:28:26.692Z"}}
+{"edge":{"from":"dec-23","rel":"relates_to","to":"comp-6","created_at":"2026-12-17T02:38:38.282Z"}}
+{"edge":{"from":"file-1","rel":"part_of","to":"comp-1","created_at":"2026-11-30T08:49:53.790Z"}}
+{"edge":{"from":"file-2","rel":"part_of","to":"comp-1","created_at":"2026-11-30T08:49:54.886Z"}}
+{"edge":{"from":"file-3","rel":"part_of","to":"comp-2","created_at":"2026-11-30T08:49:56.093Z"}}
+{"edge":{"from":"file-4","rel":"part_of","to":"comp-3","created_at":"2026-11-30T08:49:57.194Z"}}
+{"edge":{"from":"file-5","rel":"part_of","to":"comp-4","created_at":"2026-11-30T08:49:58.345Z"}}
+{"edge":{"from":"file-6","rel":"part_of","to":"comp-5","created_at":"2026-11-30T08:49:59.394Z"}}
+{"edge":{"from":"file-7","rel":"part_of","to":"comp-6","created_at":"2026-11-30T08:50:00.488Z"}}
+{"edge":{"from":"file-8","rel":"part_of","to":"comp-7","created_at":"2026-11-30T08:50:01.686Z"}}
+{"edge":{"from":"file-9","rel":"part_of","to":"comp-8","created_at":"2026-11-30T08:50:02.738Z"}}
+{"edge":{"from":"file-10","rel":"part_of","to":"comp-8","created_at":"2026-11-30T08:50:03.848Z"}}
+{"edge":{"from":"file-11","rel":"tests","to":"comp-1","created_at":"2026-11-30T08:50:05.347Z"}}
+{"edge":{"from":"file-11","rel":"tests","to":"comp-3","created_at":"2026-11-30T08:50:05.347Z"}}
+{"edge":{"from":"file-11","rel":"tests","to":"comp-6","created_at":"2026-11-30T08:50:05.347Z"}}
+{"edge":{"from":"file-11","rel":"tests","to":"comp-8","created_at":"2026-11-30T08:50:05.347Z"}}
+{"edge":{"from":"file-12","rel":"tests","to":"comp-2","created_at":"2026-11-30T08:50:06.447Z"}}
+{"edge":{"from":"file-13","rel":"part_of","to":"comp-9","created_at":"2026-11-30T08:58:30.726Z"}}
+{"edge":{"from":"file-14","rel":"part_of","to":"comp-10","created_at":"2026-11-30T08:58:31.922Z"}}
+{"edge":{"from":"file-15","rel":"tests","to":"comp-3","created_at":"2026-11-30T08:58:33.278Z"}}
+{"edge":{"from":"file-15","rel":"tests","to":"comp-9","created_at":"2026-11-30T08:58:33.278Z"}}
+{"edge":{"from":"file-15","rel":"tests","to":"comp-10","created_at":"2026-11-30T08:58:33.278Z"}}
+{"edge":{"from":"file-16","rel":"implements","to":"req-6","created_at":"2026-12-13T19:53:34.522Z"}}
+{"edge":{"from":"file-16","rel":"part_of","to":"comp-6","created_at":"2026-12-13T19:53:34.522Z"}}
+{"edge":{"from":"file-18","rel":"relates_to","to":"file-16","created_at":"2026-12-14T22:39:01.827Z"}}
+{"edge":{"from":"file-19","rel":"part_of","to":"comp-6","created_at":"2026-12-14T23:31:41.641Z"}}
+{"edge":{"from":"file-19","rel":"relates_to","to":"file-16","created_at":"2026-12-14T23:31:41.641Z"}}
+{"edge":{"from":"file-20","rel":"part_of","to":"comp-6","created_at":"2026-12-16T20:27:30.891Z"}}
+{"edge":{"from":"file-21","rel":"part_of","to":"comp-6","created_at":"2026-12-16T20:27:30.920Z"}}
+{"edge":{"from":"file-22","rel":"part_of","to":"comp-6","created_at":"2026-12-16T20:27:30.948Z"}}
+{"edge":{"from":"file-23","rel":"part_of","to":"comp-6","created_at":"2026-12-16T20:27:30.974Z"}}
+{"edge":{"from":"file-24","rel":"part_of","to":"comp-1","created_at":"2026-12-16T20:27:31.005Z"}}
+{"edge":{"from":"file-25","rel":"part_of","to":"comp-6","created_at":"2026-12-16T20:27:31.032Z"}}
+{"edge":{"from":"file-26","rel":"part_of","to":"comp-11","created_at":"2026-12-16T20:41:08.189Z"}}
+{"edge":{"from":"file-27","rel":"part_of","to":"comp-12","created_at":"2026-12-16T20:41:08.252Z"}}
+{"edge":{"from":"file-28","rel":"part_of","to":"comp-13","created_at":"2026-12-16T20:41:08.312Z"}}
+{"edge":{"from":"file-29","rel":"tests","to":"comp-11","created_at":"2026-12-16T20:41:08.373Z"}}
+{"edge":{"from":"file-29","rel":"tests","to":"comp-12","created_at":"2026-12-16T20:41:08.373Z"}}
+{"edge":{"from":"file-29","rel":"tests","to":"comp-13","created_at":"2026-12-16T20:41:08.373Z"}}
+{"edge":{"from":"file-30","rel":"part_of","to":"comp-6","created_at":"2026-12-16T20:41:08.393Z"}}
+{"edge":{"from":"file-31","rel":"part_of","to":"comp-6","created_at":"2026-12-17T02:28:26.579Z"}}
+{"edge":{"from":"file-31","rel":"relates_to","to":"comp-10","created_at":"2026-12-17T02:28:26.579Z"}}
+{"edge":{"from":"file-32","rel":"part_of","to":"comp-6","created_at":"2026-12-17T02:28:26.602Z"}}
+{"edge":{"from":"file-32","rel":"relates_to","to":"comp-10","created_at":"2026-12-17T02:28:26.602Z"}}
+{"edge":{"from":"file-33","rel":"part_of","to":"comp-6","created_at":"2026-12-17T02:28:26.625Z"}}
+{"edge":{"from":"file-33","rel":"relates_to","to":"comp-10","created_at":"2026-12-17T02:28:26.625Z"}}
+{"edge":{"from":"file-34","rel":"part_of","to":"comp-6","created_at":"2026-12-17T02:28:26.647Z"}}
+{"edge":{"from":"file-34","rel":"relates_to","to":"comp-10","created_at":"2026-12-17T02:28:26.647Z"}}
+{"edge":{"from":"file-35","rel":"part_of","to":"comp-6","created_at":"2026-12-17T02:28:26.669Z"}}
+{"edge":{"from":"file-35","rel":"relates_to","to":"comp-10","created_at":"2026-12-17T02:28:26.669Z"}}
+{"edge":{"from":"file-36","rel":"part_of","to":"comp-6","created_at":"2026-12-17T02:38:38.235Z"}}
+{"edge":{"from":"file-37","rel":"part_of","to":"comp-10","created_at":"2026-12-17T02:38:38.258Z"}}
+{"edge":{"from":"step-1","rel":"relates_to","to":"req-6","created_at":"2026-11-30T08:50:13.052Z"}}
+{"edge":{"from":"step-2","rel":"relates_to","to":"comp-4","created_at":"2026-11-30T08:50:14.310Z"}}
+{"edge":{"from":"step-3","rel":"relates_to","to":"comp-6","created_at":"2026-11-30T08:50:15.601Z"}}
+{"edge":{"from":"step-3","rel":"relates_to","to":"comp-7","created_at":"2026-11-30T08:50:15.601Z"}}
+{"edge":{"from":"step-4","rel":"relates_to","to":"comp-2","created_at":"2026-11-30T08:50:16.949Z"}}
+{"edge":{"from":"step-4","rel":"relates_to","to":"comp-6","created_at":"2026-11-30T08:50:16.949Z"}}
+{"edge":{"from":"step-5","rel":"relates_to","to":"comp-4","created_at":"2026-11-30T18:51:00.724Z"}}
+{"edge":{"from":"step-5","rel":"relates_to","to":"req-6","created_at":"2026-11-30T18:51:00.724Z"}}
+{"edge":{"from":"step-6","rel":"relates_to","to":"comp-6","created_at":"2026-12-13T07:56:08.248Z"}}

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "projmap": {
+      "command": "projmap",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

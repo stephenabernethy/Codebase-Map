@@ -1,0 +1,20 @@
+{
+  "name": "codebase-map",
+  "interface": {
+    "displayName": "Codebase-Map"
+  },
+  "plugins": [
+    {
+      "name": "projmap",
+      "source": {
+        "source": "local",
+        "path": "./plugins/projmap"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

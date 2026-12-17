@@ -1,0 +1,17 @@
+{
+  "name": "codebase-map",
+  "metadata": {
+    "description": "Codebase-Map brings local project maps to Claude Code."
+  },
+  "owner": {
+    "name": "Codebase-Map contributors"
+  },
+  "plugins": [
+    {
+      "name": "projmap",
+      "source": "./plugins/projmap",
+      "description": "Map code, decisions, requirements and tests using the local projmap CLI. Install projmap from GitHub Releases first.",
+      "version": "0.3.1"
+    }
+  ]
+}
