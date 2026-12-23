@@ -8,7 +8,7 @@ The map lives in `.projmap/map.jsonl` alongside your code. SQLite provides a loc
 
 ## Install from [GitHub Releases](https://github.com/stephenabernethy/Codebase-Map/releases/latest)
 
-You need Node.js 24 or newer with npm. Sign in to GitHub with repository access while the project is private. Choose one installation method per assistant.
+You need Node.js 24 or newer with npm. Choose one installation method per assistant.
 
 **Windows with Codex** — Download `projmap-codex-install.zip` from **Assets**, extract it and double-click `install-codex.cmd`. It installs the CLI, registers the server and skill for Codex, and attempts Git merge driver setup. Restart Codex. This method pre-approves the tools and requires no marketplace registration.
 
@@ -23,7 +23,7 @@ Both packages use the npm registry for dependencies. The automatic **Source code
 
 ### Codex marketplace
 
-With the CLI installed and Git authenticated to GitHub, run these commands in a terminal.
+With the CLI and Git installed, run these commands in a terminal.
 
 ```sh
 codex plugin marketplace add stephenabernethy/Codebase-Map
